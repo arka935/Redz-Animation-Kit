@@ -1,5 +1,6 @@
 import { createMcpHandler } from "mcp-handler";
 import { z } from "zod";
+import { generateCharacterRigCode } from "./character-rig";
 
 const OWNER = "arka935";
 const REPO = "Redz-Animation-Kit";
@@ -416,6 +417,26 @@ addEventListener("resize", () => {
         }]
       };
     }
+  );
+
+
+  server.registerTool(
+    "redz_generate_character_rig",
+    {
+      description: "Generate a procedural Three.js character rig with hierarchical body joints, walk cycle, eye blinking, head motion and articulated tail animation. Returns runnable source code, not an MP4.",
+      inputSchema: z.object({
+        topic: z.string().min(3).max(1200),
+        aspect_ratio: z.enum(["9:16", "16:9", "1:1"]).default("9:16"),
+        fps: z.union([z.literal(24), z.literal(25), z.literal(30), z.literal(60)]).default(30),
+        mode: z.enum(["idle", "walk", "interact"]).default("walk")
+      })
+    },
+    async ({ topic, aspect_ratio, fps, mode }) => ({
+      content: [{
+        type: "text",
+        text: generateCharacterRigCode(topic, aspect_ratio, fps, mode)
+      }]
+    })
   );
 
 });
