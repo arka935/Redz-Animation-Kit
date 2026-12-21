@@ -22,7 +22,7 @@ scene.background = new THREE.Color(0x101827);
 scene.fog = new THREE.Fog(0x101827, 12, 32);
 
 const camera = new THREE.PerspectiveCamera(38, innerWidth / innerHeight, 0.1, 100);
-camera.position.set(0, 3.1, 9);
+camera.position.set(0, 3.1, 10);
 camera.lookAt(0, 1.5, 0);
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -186,14 +186,14 @@ function createRig(options) {
 
 // Mimo and Raka
 const mimo = createRig({
-  x: -1.25,
+  x: -0.72,
   fur: 0x4a9bd0,
   hoodie: 0x151e32,
   phase: 0
 });
 
 const raka = createRig({
-  x: 1.25,
+  x: 0.72,
   fur: 0xd9a47c,
   hoodie: 0x263c62,
   phase: 1.4
@@ -229,7 +229,7 @@ function animateRig(character, time, phase) {
   // Natural periodic blink
   const blink = Math.pow(Math.max(0, Math.cos(t * 0.7)), 28);
   character.eyes.forEach(eye => {
-    eye.scale.y = Math.max(0.08, 1 - blink * 0.92);
+    eye.scale.y = 0.15 * Math.max(0.08, 1 - blink * 0.92);
   });
 }
 
