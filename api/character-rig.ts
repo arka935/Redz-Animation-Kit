@@ -62,7 +62,7 @@ function material(color, roughness = 0.7, emissive = 0x000000) {
   });
 }
 
-function ellipsoid(parent: THREE.Object3D, size: [number, number, number], position: [number, number, number], mat: THREE.Material) {
+function ellipsoid(parent, size, position, mat) {
   const mesh = new THREE.Mesh(
     new THREE.SphereGeometry(1, 24, 18), mat
   );
@@ -74,7 +74,7 @@ function ellipsoid(parent: THREE.Object3D, size: [number, number, number], posit
   return mesh;
 }
 
-function createRig(options: { x: number; fur: number; hoodie: number; phase?: number }) {
+function createRig(options) {
   const root = new THREE.Group();
   root.position.x = options.x;
   scene.add(root);
@@ -85,15 +85,7 @@ function createRig(options: { x: number; fur: number; hoodie: number; phase?: nu
   const white = material(0xffffff, 0.25);
   const pupil = material(0x111827, 0.2);
   const shoe = material(0x111827);
-  const joint = {} as {
-    torso: THREE.Group;
-    head: THREE.Group;
-    leftArm: THREE.Group;
-    rightArm: THREE.Group;
-    leftLeg: THREE.Group;
-    rightLeg: THREE.Group;
-    tail: THREE.Group;
-  };
+  const joint = {};
 
   // Torso and hoodie
   const torso = new THREE.Group();
@@ -209,7 +201,7 @@ const raka = createRig({
 
 const clock = new THREE.Clock();
 
-function animateRig(character: ReturnType<typeof createRig>, time: number, phase: number) {
+function animateRig(character, time, phase) {
   const j = character.joint;
   const t = time + phase;
 
