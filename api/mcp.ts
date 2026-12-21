@@ -1,6 +1,6 @@
 import { createMcpHandler } from "mcp-handler";
 import { z } from "zod";
-import { generateCharacterRigCode } from "./character-rig";
+import { generateCharacterRigCode } from "./character-rig.js";
 
 const OWNER = "arka935";
 const REPO = "Redz-Animation-Kit";
