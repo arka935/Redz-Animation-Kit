@@ -180,7 +180,7 @@ const handler = createMcpHandler((server) => {
           {
             beat: "CONFLICT BEGINS",
             action: `Saat istirahat, beberapa siswa mulai mengejek dan mengganggu ${mimo}. Perlihatkan jarak antar karakter dan situasi yang membuatnya tidak nyaman.`,
-            camera: "Medium group shot, lalu over-the-shoulder menuju ${mimo}.",
+            camera: `Medium group shot, lalu over-the-shoulder menuju ${mimo}.`,
             emotion: "Terkejut dan terintimidasi.",
             audio: "Percakapan latar yang meredup, musik mulai tegang."
           },
@@ -194,16 +194,16 @@ const handler = createMcpHandler((server) => {
           {
             beat: "A FRIEND NOTICES",
             action: `${raka} melihat kejadian tersebut dari kejauhan. Ia berhenti, memperhatikan situasi, kemudian memutuskan untuk mendekat.`,
-            camera: "Rack focus dari ${mimo} menuju ${raka}, dilanjutkan tracking shot.",
+            camera: `Rack focus dari ${mimo} menuju ${raka}, dilanjutkan tracking shot.`,
             emotion: "Peduli dan mulai berani bertindak.",
-            audio: "Langkah kaki ${raka}, musik mulai membangun harapan."
+            audio: `Langkah kaki ${raka}, musik mulai membangun harapan.`
           },
           {
             beat: "TURNING POINT",
             action: `${raka} berdiri di samping ${mimo} dan meminta siswa yang mengganggu untuk berhenti. Tampilkan sikap tegas tanpa kekerasan.`,
             camera: "Low-angle medium shot, kemudian reaction shot para siswa.",
             emotion: "Tegas, berani dan terkejut.",
-            audio: "Musical accent saat ${raka} datang, dialog harus sinkron dengan gerakan mulut."
+            audio: `Musical accent saat ${raka} datang, dialog harus sinkron dengan gerakan mulut.`
           },
           {
             beat: "PROTECTION AND SUPPORT",
