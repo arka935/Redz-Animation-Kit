@@ -123,7 +123,7 @@ function createRig(options) {
   ellipsoid(head, [0.055, 0.035, 0.04], [0, -0.13, 0.43], pupil);
 
   // Shoulder and arm pivots
-  function makeArm(side: number) {
+  function makeArm(side) {
     const pivot = new THREE.Group();
     pivot.position.set(side * 0.52, 0.42, 0);
     torso.add(pivot);
@@ -140,7 +140,7 @@ function createRig(options) {
   hips.position.y = -0.53;
   torso.add(hips);
 
-  function makeLeg(side: number) {
+  function makeLeg(side) {
     const pivot = new THREE.Group();
     pivot.position.set(side * 0.23, 0, 0);
     hips.add(pivot);
