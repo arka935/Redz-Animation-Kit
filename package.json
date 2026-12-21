@@ -1,8 +1,18 @@
 {
   "name": "redz-animation-kit",
-  "version": "5.1.0",
-  "description": "Single-menu (/redz-animation-kit) drop-in modular animation & zero-ElevenLabs AI audio plugin with 18 dual-engine Three.js/Blender styles (incl. S18 3D Cutaway), Astra 5-phase reference-to-code workflow, 68+ prompts, Node+Python tools, and 24+ playbooks unified to one verified MP4 output.",
+  "version": "5.1.1",
+  "private": true,
+  "type": "module",
+  "description": "Redz Animation Kit with hosted MCP tools.",
   "license": "MIT",
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "mcp-handler": "^2.0.0",
+    "@modelcontextprotocol/server": "^2.0.0",
+    "zod": "^4.0.0"
+  },
   "scripts": {
     "doctor": "python3 skills/redz-animation-kit/scripts/doctor.py",
     "voice": "python3 skills/redz-animation-kit/scripts/gen_voice.py",
