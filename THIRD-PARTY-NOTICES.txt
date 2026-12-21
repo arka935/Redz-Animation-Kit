@@ -1,0 +1,14 @@
+REDZ ANIMATION KIT v5.1.0 - THIRD-PARTY NOTICES
+
+This kit integrates workflows, patterns, and open-source tooling references from:
+- The Astra Animation Playbook (@itsmarinasid, MIT License)
+- Boris 3D Animation Skill, Viral Optical Illusion Prompts, and Blocky Armor/Liquids Shorts (@whothefukboris)
+- Three.js (MIT License) - https://github.com/mrdoob/three.js
+- Puppeteer / Playwright (Apache-2.0 License)
+- FFmpeg (LGPL / GPL)
+- Remotion, HyperFrames, Motion Canvas, Manim, p5.js, Lottie-web, Excalidraw
+- ComfyUI, Real-ESRGAN, rembg
+- Open-source design & animation community skills (superpowers, claude-remotion-skill, claude-animation-skills, claude-animated-shorts, code-cartoon, unslop, hallmark, mg-styles-15, anidoodle, open-design, papercraft, buat-video-ai)
+
+All third-party libraries installed at runtime remain subject to their respective open-source licenses.
+Original procedural assets (such as 16x16 blocky textures) are generated procedurally and do not bundle copyrighted game assets.
