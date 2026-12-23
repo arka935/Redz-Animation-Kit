@@ -744,7 +744,10 @@ const handler = createMcpHandler((server) => {
 });
 
 
-// Auth0 JWT RS256 gateway: protect every MCP request, including discovery.
+// Auth0 JWT RS256 gateway with MCP Protected Resource Metadata discovery.
+const RESOURCE_METADATA_URL =
+  "https://redz-animation-kit-mcp.vercel.app/api/oauth-protected-resource";
+
 let jwksCache: { keys: any[]; expires: number } | null = null;
 
 async function getAuth0Keys(force = false): Promise<any[]> {
@@ -794,6 +797,17 @@ async function verifyAuth0Token(token: string): Promise<boolean> {
       (typeof payload.nbf === "number" && payload.nbf > now)
     ) return false;
 
+    const tokenScopes = typeof payload.scope === "string"
+      ? payload.scope.split(/\s+/)
+      : [];
+    const permissions = Array.isArray(payload.permissions)
+      ? payload.permissions
+      : [];
+
+    if (!tokenScopes.includes("redz:access") && !permissions.includes("redz:access")) {
+      return false;
+    }
+
     let keys = await getAuth0Keys();
     let jwk = keys.find((key: any) => key.kid === header.kid && key.kty === "RSA");
 
@@ -825,7 +839,8 @@ async function authenticatedFetch(request: Request): Promise<Response> {
       headers: {
         "Cache-Control": "no-store",
         "Content-Type": "text/plain; charset=utf-8",
-        "WWW-Authenticate": 'Bearer realm="Redz MCP"'
+        "WWW-Authenticate":
+          `Bearer realm="Redz MCP", resource_metadata="${RESOURCE_METADATA_URL}", scope="redz:access"`
       }
     });
   }
