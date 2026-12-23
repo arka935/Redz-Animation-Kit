@@ -1,11 +1,6 @@
 name: Redz MP4 Renderer
 
 on:
-  push:
-    paths:
-      - "renders/**"
-      - "      - "
-      - ".github/workflows/redz-render-mp4.yml"
   workflow_dispatch:
     inputs:
       html_path:
