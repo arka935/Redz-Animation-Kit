@@ -11,6 +11,26 @@ export function generateCharacterRigCode(
 
 import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js";
 
+const DESCRIPTION = ${JSON.stringify(topic)}.toLowerCase();
+const has = (...words) => words.some(w => DESCRIPTION.includes(w));
+const COLORS = {
+  merah:0xe34b4b, red:0xe34b4b, biru:0x397bd1, blue:0x397bd1,
+  hijau:0x35a66b, green:0x35a66b, kuning:0xe5bd35, yellow:0xe5bd35,
+  ungu:0x8956c9, purple:0x8956c9, hitam:0x202431, black:0x202431,
+  putih:0xe8edf4, white:0xe8edf4, orange:0xe58a35, oranye:0xe58a35,
+  pink:0xe58eb4, emas:0xd6ad42, gold:0xd6ad42, cokelat:0x916344,
+  brown:0x916344, cyan:0x35c9d8
+};
+let characterColor = 0x9babc0;
+for (const [name, color] of Object.entries(COLORS)) {
+  if (DESCRIPTION.includes(name)) { characterColor = color; break; }
+}
+const animal = has("cat","kucing","fox","rubah","dog","anjing","wolf","serigala","rabbit","kelinci");
+const hasTail = animal || has("tail","ekor","dragon","naga");
+const hasWings = has("wing","sayap","dragon","naga","bird","burung","angel","malaikat");
+const hasHorns = has("horn","tanduk","dragon","naga","demon","iblis","unicorn");
+const robot = has("robot","android","mecha","cyborg","droid");
+
 const CONFIG = {
   mode: ${JSON.stringify(mode)},
   fps: ${fps},
@@ -104,11 +124,17 @@ function createRig(options) {
 
   ellipsoid(head, [0.55, 0.52, 0.47], [0, 0, 0], fur);
 
-  // Ears
-  const earL = ellipsoid(head, [0.18, 0.34, 0.15], [-0.35, 0.42, 0], fur);
-  const earR = ellipsoid(head, [0.18, 0.34, 0.15], [0.35, 0.42, 0], fur);
-  earL.rotation.z = 0.28;
-  earR.rotation.z = -0.28;
+  // Animal ears only when requested by the description
+  if (animal) {
+    const earL = ellipsoid(head, [0.18, 0.34, 0.15], [-0.35, 0.42, 0], fur);
+    const earR = ellipsoid(head, [0.18, 0.34, 0.15], [0.35, 0.42, 0], fur);
+    earL.rotation.z = 0.28;
+    earR.rotation.z = -0.28;
+  }
+  if (hasHorns) {
+    ellipsoid(head, [0.11, 0.28, 0.11], [-0.24, 0.48, 0], material(0xe4bd62));
+    ellipsoid(head, [0.11, 0.28, 0.11], [0.24, 0.48, 0], material(0xe4bd62));
+  }
 
   // Eyes
   const eyeL = ellipsoid(head, [0.115, 0.15, 0.055], [-0.2, 0.02, 0.405], white);
@@ -116,8 +142,10 @@ function createRig(options) {
   ellipsoid(head, [0.052, 0.075, 0.035], [-0.19, 0.01, 0.45], pupil);
   ellipsoid(head, [0.052, 0.075, 0.035], [0.21, 0.01, 0.45], pupil);
 
-  // Glowing forehead mark
-  ellipsoid(head, [0.09, 0.09, 0.045], [0, 0.29, 0.43], accent);
+  // Optional forehead detail
+  if (has("glowing","glow","bercahaya","star","bintang","mark","tanda","symbol","simbol")) {
+    ellipsoid(head, [0.09, 0.09, 0.045], [0, 0.29, 0.43], accent);
+  }
 
   // Nose and mouth
   ellipsoid(head, [0.055, 0.035, 0.04], [0, -0.13, 0.43], pupil);
@@ -161,7 +189,7 @@ function createRig(options) {
   let parent = tailRoot;
   const tailSegments = [];
 
-  for (let i = 0; i < 5; i++) {
+  if (hasTail) for (let i = 0; i < 5; i++) {
     const segment = new THREE.Group();
     segment.position.set(0, 0.04, -0.18);
     parent.add(segment);
@@ -184,20 +212,22 @@ function createRig(options) {
   };
 }
 
-// Mimo and Raka
-const mimo = createRig({
-  x: -0.72,
-  fur: 0x4a9bd0,
-  hoodie: 0x151e32,
+// A single original character generated from the user's description.
+const character = createRig({
+  x: 0,
+  fur: characterColor,
+  hoodie: robot ? 0x526477 : (has("black","hitam") ? 0x202431 : 0x27364c),
   phase: 0
 });
 
-const raka = createRig({
-  x: 0.72,
-  fur: 0xd9a47c,
-  hoodie: 0x263c62,
-  phase: 1.4
-});
+// Optional wings for creatures or characters that describe them.
+if (hasWings) {
+  for (const side of [-1, 1]) {
+    const wing = ellipsoid(character.torso, [0.34, 0.62, 0.1],
+      [side * 0.52, 0.25, -0.24], material(characterColor));
+    wing.rotation.z = side * -0.5;
+  }
+}
 
 const clock = new THREE.Clock();
 
@@ -218,8 +248,10 @@ function animateRig(character, time, phase) {
   j.leftArm.rotation.x = walking ? -movement * 0.48 : Math.sin(t) * 0.08;
   j.rightArm.rotation.x = walking ? movement * 0.48 : -Math.sin(t) * 0.08;
 
-  j.tail.rotation.x = Math.sin(t * 2.2) * 0.12;
-  j.tail.rotation.y = Math.sin(t * 1.7) * 0.2;
+  if (j.tail) {
+    j.tail.rotation.x = Math.sin(t * 2.2) * 0.12;
+    j.tail.rotation.y = Math.sin(t * 1.7) * 0.2;
+  }
 
   character.tailSegments.forEach((segment, i) => {
     segment.rotation.x = Math.sin(t * 2.5 - i * 0.45) * 0.12;
@@ -237,8 +269,7 @@ function animate() {
   requestAnimationFrame(animate);
   const time = clock.getElapsedTime();
 
-  animateRig(mimo, time, mimo.phase);
-  animateRig(raka, time, raka.phase);
+  animateRig(character, time, character.phase);
 
   camera.position.x = Math.sin(time * 0.16) * 0.22;
   camera.lookAt(0, 1.45, 0);

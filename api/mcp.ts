@@ -154,8 +154,8 @@ const handler = createMcpHandler((server) => {
     },
     async ({ topic, style, aspect_ratio, duration, fps, characters }) => {
       const text = topic.toLowerCase();
-      const mimo = /\bmimo\b/.test(text) ? "Mimo" : "the new student";
-      const raka = /\braka\b/.test(text) ? "Raka" : "the supportive classmate";
+      const mimo = /\bmimo\b/.test(text) ? "Mimo" : "karakter utama";
+      const raka = /\braka\b/.test(text) ? "Raka" : "karakter pendukung";
 
       const school = /sekolah|school|siswa|student|kelas|classroom/.test(text);
       const bullying = /bully|bullying|dirundung|perundungan|dibully|mengganggu|mengejek/.test(text);
@@ -424,7 +424,7 @@ addEventListener("resize", () => {
   server.registerTool(
     "redz_generate_character_rig",
     {
-      description: "Generate a procedural Three.js character rig with hierarchical body joints, walk cycle, eye blinking, head motion and articulated tail animation. Returns runnable source code, not an MP4.",
+      description: "Generate a procedural Three.js character rig from the full character description supplied in topic. Supports custom colors, animal traits, wings and horns. Does not default to Mimo or Raka.",
       inputSchema: z.object({
         topic: z.string().min(3).max(1200),
         aspect_ratio: z.enum(["9:16", "16:9", "1:1"]).default("9:16"),
