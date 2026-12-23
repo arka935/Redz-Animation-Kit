@@ -188,11 +188,12 @@ def run():
 
         command += [
             "-t", str(duration),
-            "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p",
+            "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2:in_range=pc:out_range=tv,format=yuv420p,setsar=1,setparams=range=limited",
             "-c:v", "libx264",
             "-preset", "medium",
             "-crf", str(args.crf),
-            "-pix_fmt", "yuv420p"
+            "-pix_fmt", "yuv420p",
+            "-color_range", "tv"
         ]
 
         if audio_file:
