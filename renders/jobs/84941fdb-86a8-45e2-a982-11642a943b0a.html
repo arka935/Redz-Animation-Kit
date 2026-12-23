@@ -1,0 +1,36 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=1920, initial-scale=1"><style>
+*{box-sizing:border-box}html,body{margin:0;width:1920px;height:1080px;overflow:hidden;background:#182536;font-family:Arial,sans-serif}
+#stage{position:relative;width:1920px;height:1080px;overflow:hidden;background:linear-gradient(180deg,#f7c98c 0%,#f2a86f 46%,#6b8297 100%)}
+#bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.42;filter:saturate(.75)}
+.sky{position:absolute;inset:0;background:linear-gradient(180deg,rgba(255,219,163,.34),rgba(35,54,79,.38))}
+.sun{position:absolute;width:250px;height:250px;border-radius:50%;background:#ffe6ad;right:220px;top:130px;opacity:.9;box-shadow:0 0 100px #fff0c6}
+.building{position:absolute;bottom:0;width:100%;height:390px;background:linear-gradient(90deg,#33475d,#536b7e,#34495f);clip-path:polygon(0 18%,100% 0,100% 100%,0 100%)}
+.windows{position:absolute;bottom:110px;left:110px;right:110px;height:190px;background:repeating-linear-gradient(90deg,transparent 0 100px,rgba(240,211,164,.8) 102px 165px,transparent 168px 245px);opacity:.55}
+.floor{position:absolute;bottom:0;height:130px;width:100%;background:linear-gradient(#596b7c,#26384b)}
+#sceneTitle{position:absolute;top:70px;left:100px;color:#fff;font-size:42px;font-weight:700;letter-spacing:5px;text-shadow:0 3px 12px #24364b}
+#char{position:absolute;bottom:120px;left:48%;width:300px;height:560px;transform:translateX(-50%);transition:none}
+.head{position:absolute;top:0;left:70px;width:160px;height:170px;border-radius:48% 48% 44% 44%;background:#f1c6a5;border:7px solid #252c3b}
+.hair{position:absolute;top:-22px;left:55px;width:190px;height:105px;background:#202532;clip-path:polygon(0 55%,10% 0,28% 28%,40% 0,58% 30%,78% 0,100% 50%,85% 100%,20% 95%)}
+.body{position:absolute;top:160px;left:35px;width:230px;height:300px;background:#d9dce0;border:8px solid #48566b;border-radius:36px 36px 12px 12px}
+.tie{position:absolute;top:185px;left:145px;width:35px;height:95px;background:#63758b;clip-path:polygon(50% 0,100% 18%,65% 100%,35% 100%,0 18%)}
+.legs{position:absolute;top:445px;left:65px;width:170px;height:120px;border-left:70px solid #343c50;border-right:70px solid #343c50}
+#subtitle{position:absolute;bottom:48px;left:150px;width:1620px;min-height:125px;padding:25px 50px;background:rgba(12,20,33,.88);border:2px solid rgba(255,255,255,.5);border-radius:18px;color:white;text-align:center;font-size:38px;line-height:1.25;font-weight:600;text-shadow:0 2px 3px #000}
+#chapter{position:absolute;top:70px;right:100px;color:#fff;font-size:30px;letter-spacing:3px;text-shadow:0 2px 8px #24364b}
+#fade{position:absolute;inset:0;background:#101a29;opacity:0;pointer-events:none}
+</style></head><body><div id="stage"><img id="bg" src="https://raw.githubusercontent.com/arka935/Redz-Animation-Kit/main/renders/assets/6d143725-2311-4b24-97b5-c2c01ab2fc38.jpg"><div class="sky"></div><div class="sun"></div><div class="building"></div><div class="windows"></div><div class="floor"></div><div id="sceneTitle"></div><div id="chapter">SEASON 1 · EPISODE 1</div><div id="char"><div class="head"></div><div class="hair"></div><div class="body"></div><div class="tie"></div><div class="legs"></div></div><div id="subtitle"></div><div id="fade"></div></div>
+<script>
+window.FILM={title:"HARI PERTAMA",width:1920,height:1080,fps:24,duration:90};
+const scenes=[{"at":0,"label":"Gerbang sekolah","line":"Raka: Hari pertama... semoga semuanya baik-baik saja."},{"at":15,"label":"Koridor kelas 7B","line":"Raka: Kelas 7B... yang ini, kan?"},{"at":30,"label":"Tatapan asing","line":"Murid: Anak baru itu, ya?"},{"at":45,"label":"Di dalam kelas","line":"Bu Rina: Selamat pagi. Hari ini kita kedatangan teman baru."},{"at":60,"label":"Bangku belakang","line":"Raka: Aku cuma ingin menjalani hari dengan tenang."},{"at":75,"label":"Bel istirahat","line":"Raka: Mungkin besok akan terasa lebih mudah."}];
+window.renderAt=function(t){
+ const i=Math.min(scenes.length-1,Math.floor(Math.max(0,t)/(90/6)));
+ const s=scenes[i],local=(t-s.at)/(90/6);
+ document.getElementById('sceneTitle').textContent=s.label.toUpperCase();
+ document.getElementById('subtitle').textContent=s.line;
+ const c=document.getElementById('char');
+ c.style.left=(46+Math.sin(t*.18)*3)+'%';
+ c.style.transform='translateX(-50%) scale('+(1+Math.sin(t*.7)*.012)+')';
+ document.getElementById('bg').style.transform='scale('+(1.04+local*.025)+') translateX('+(local*-.6)+'%)';
+ document.getElementById('fade').style.opacity=(local<.06?(.06-local)/.06:local>.94?(local-.94)/.06:0)*.55;
+};
+window.renderAt(0);
+</script></body></html>
