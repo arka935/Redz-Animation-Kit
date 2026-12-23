@@ -1,0 +1,17 @@
+{
+  "schema": "redz-character-bible-v1",
+  "id": "3c334f4f-1ca6-4b2e-aeed-93e0714018be",
+  "name": "Hari Pertama — Season 1 Character Bible",
+  "description": "2D anime slice-of-life character continuity guide. Raka: teenage Indonesian schoolboy, messy black hair, white-grey uniform, brown backpack; shy, observant, gradually courageous. Sinta: teenage girl, hair tied back, friendly and firm, supportive. Bully 1: larger build, brown hair, cynical and controlling; Bully 2: medium build, hesitant and conflicted; Bully 3: quiet and withdrawn. Bu Rina: warm, approachable homeroom teacher. Pak Danu: calm school counsellor. Principal: composed school leader. Keep age-appropriate proportions, expressive faces, clean consistent line art, flat cel-shaded colors, stable wardrobe and hair silhouettes across all episodes.",
+  "visual_invariants": [
+    "Raka always has messy black hair, white-grey school uniform and brown backpack.",
+    "Sinta always has tied-back hair and a kind but determined expression.",
+    "Bully 1 is visibly larger with brown hair; Bully 2 medium build; Bully 3 quiet and reserved.",
+    "Bu Rina is warm and approachable; Pak Danu is calm and reassuring.",
+    "2D anime line art and cel shading only; avoid 3D rendering.",
+    "Warm golden palette in safe scenes; blue-grey palette during bullying; warm hopeful palette at the ending."
+  ],
+  "reference_image_urls": [],
+  "created_at": "2026-12-23T12:45:07.231Z",
+  "instruction": "Preserve this character identity and visual invariants in every scene. Do not redesign without explicit user direction."
+}
