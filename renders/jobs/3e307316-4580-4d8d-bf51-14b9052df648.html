@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Tono's Garden Wave</title><style>html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#f7b66b}canvas{display:block;width:100vw;height:100vh}</style></head>
+<body><canvas id="film" width="720" height="1280"></canvas><script>
+(function(){
+const canvas=document.getElementById('film'),ctx=canvas.getContext('2d'),W=720,H=1280;
+window.FILM={width:W,height:H,duration:8,fps:30,title:"Tono's Garden Wave"};
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+function ellipse(x,y,rx,ry,fill,stroke){ctx.beginPath();ctx.ellipse(x,y,rx,ry,0,0,Math.PI*2);ctx.fillStyle=fill;ctx.fill();if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=5;ctx.stroke();}}
+function round(x,y,w,h,r,fill){ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fillStyle=fill;ctx.fill();}
+function flower(x,y,s,c){ellipse(x,y-13*s,8*s,13*s,c);ellipse(x+13*s,y-3*s,8*s,13*s,c);ellipse(x+8*s,y+12*s,8*s,13*s,c);ellipse(x-8*s,y+12*s,8*s,13*s,c);ellipse(x-13*s,y-3*s,8*s,13*s,c);ellipse(x,y,6*s,6*s,'#f7d65b');}
+function renderAt(t){
+t=clamp(t,0,8);const wave=clamp((t-2.2)/.65,0,1),bob=Math.sin(t*2.4)*5;
+ctx.clearRect(0,0,W,H);let sky=ctx.createLinearGradient(0,0,0,900);sky.addColorStop(0,'#f5a66f');sky.addColorStop(.55,'#ffd08a');sky.addColorStop(1,'#f5df9b');ctx.fillStyle=sky;ctx.fillRect(0,0,W,H);
+ellipse(560,210,105,105,'#ffe8a2');
+for(let i=0;i<7;i++){let x=40+i*115;ellipse(x,520+(i%2)*30,150,260,'#688d58');ellipse(x+35,480+(i%2)*20,125,210,'#83a967');}
+let ground=ctx.createLinearGradient(0,700,0,H);ground.addColorStop(0,'#86ad5a');ground.addColorStop(1,'#386e45');ctx.fillStyle=ground;ctx.fillRect(0,700,W,580);
+ctx.fillStyle='#c9ad78';ctx.beginPath();ctx.moveTo(245,1280);ctx.quadraticCurveTo(330,920,360,760);ctx.lineTo(470,760);ctx.quadraticCurveTo(440,1030,540,1280);ctx.fill();
+for(let i=0;i<24;i++){let x=(i*97+31)%720,y=760+(i*71)%470;flower(x,y,.65+(i%3)*.18,['#f7e6e0','#f8cf65','#dca9db'][i%3]);}
+for(let i=0;i<12;i++){let x=(i*151+70)%720,y=740+(i*43)%500;ctx.strokeStyle='#477c43';ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(x,y+20);ctx.quadraticCurveTo(x-12,y-10,x+4,y-24);ctx.stroke();}
+ctx.save();ctx.translate(360,800+bob);let zoom=1+Math.min(t/8,1)*.08;ctx.scale(zoom,zoom);
+ctx.save();ctx.translate(100,65);ctx.rotate(-.18+Math.sin(t*2)*.07);ellipse(0,0,90,30,'#d9792d');ellipse(65,-8,43,24,'#ed9a42');ctx.restore();
+ellipse(0,120,125,150,'#e98938','#a94f25');ellipse(0,155,78,112,'#f8d9ad');
+round(-105,185,62,125,28,'#d9792d');round(43,185,62,125,28,'#d9792d');ellipse(-72,300,39,18,'#a9562a');ellipse(74,300,39,18,'#a9562a');
+ctx.save();ctx.translate(100,85);ctx.rotate(-.45+wave*(-1.15)+Math.sin(t*11)*.10*wave);round(-5,-12,42,150,21,'#e98938');ellipse(16,-5,29,30,'#f2a04d');ctx.restore();
+ellipse(0,-40,112,105,'#ed9845','#a94f25');
+ctx.fillStyle='#c76e2d';ctx.beginPath();ctx.moveTo(-76,-115);ctx.lineTo(-88,-205);ctx.quadraticCurveTo(-45,-190,-32,-128);ctx.fill();ctx.beginPath();ctx.moveTo(76,-115);ctx.lineTo(90,-205);ctx.quadraticCurveTo(43,-190,32,-128);ctx.fill();
+ellipse(-43,-52,28,36,'#fff5df');ellipse(43,-52,28,36,'#fff5df');ellipse(-39,-49,13,21,'#5b4737');ellipse(47,-49,13,21,'#5b4737');ellipse(-35,-58,5,8,'#fff');ellipse(51,-58,5,8,'#fff');
+ellipse(0,-8,14,10,'#a94f45');ctx.strokeStyle='#8d4939';ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(0,2);ctx.quadraticCurveTo(-5,22,-22,18);ctx.moveTo(0,2);ctx.quadraticCurveTo(5,22,22,18);ctx.stroke();
+ellipse(-78,-10,18,10,'#f5b1a0');ellipse(78,-10,18,10,'#f5b1a0');ctx.restore();
+}
+window.renderAt=renderAt;renderAt(0);
+})();
+</script></body></html>
