@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - "renders/**"
+      - ".github/workflows/redz-render-mp4.yml"
   workflow_dispatch:
     inputs:
       html_path:
@@ -28,23 +29,31 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+
       - name: Install dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y ffmpeg
           pip install playwright
           playwright install --with-deps chromium
+
       - name: Render MP4
+        env:
+          HTML_PATH: ${{ github.event.inputs.html_path || 'renders/index.html' }}
+          DURATION: ${{ github.event.inputs.duration || '10' }}
+          FPS: ${{ github.event.inputs.fps || '30' }}
         run: |
           mkdir -p out
           python skills/redz-animation-kit/scripts/render_html_to_mp4.py \
-            "${{ inputs.html_path }}" out/redz-final.mp4 \
-            --duration "${{ inputs.duration }}" \
-            --fps "${{ inputs.fps }}" --scale 1
+            "$HTML_PATH" out/redz-final.mp4 \
+            --duration "$DURATION" \
+            --fps "$FPS" --scale 1
           python skills/redz-animation-kit/scripts/verify_mp4.py out/redz-final.mp4
+
       - uses: actions/upload-artifact@v4
         with:
           name: redz-final-mp4
