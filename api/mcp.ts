@@ -1,5 +1,6 @@
 import { createMcpHandler } from "mcp-handler";
 import { z } from "zod";
+import { randomUUID } from "node:crypto";
 import { generateCharacterRigCode } from "./character-rig.js";
 
 const OWNER = "arka935";
@@ -437,6 +438,73 @@ addEventListener("resize", () => {
         text: generateCharacterRigCode(topic, aspect_ratio, fps, mode)
       }]
     })
+  );
+
+
+  server.registerTool(
+    "redz_render_mp4",
+    {
+      description: "Upload an HTML animation scene to GitHub and trigger the Redz GitHub Actions MP4 renderer. Returns the workflow URL.",
+      inputSchema: z.object({
+        html: z.string().min(100).max(800000),
+        duration: z.number().int().min(5).max(180).default(10),
+        fps: z.union([z.literal(24), z.literal(25), z.literal(30), z.literal(60)]).default(30)
+      })
+    },
+    async ({ html, duration, fps }) => {
+      const token = process.env.GITHUB_TOKEN;
+      if (!token) {
+        return { isError: true, content: [{ type: "text", text: "GITHUB_TOKEN belum tersedia. Periksa environment variable Vercel." }] };
+      }
+
+      const jobId = randomUUID();
+      const path = `renders/jobs/${jobId}.html`;
+      const headers = {
+        Authorization: `Bearer ${token}`,
+        Accept: "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28"
+      };
+
+      const uploadUrl = `https://api.github.com/repos/${OWNER}/${REPO}/contents/${path.split("/").map(encodeURIComponent).join("/")}`;
+      const upload = await fetch(uploadUrl, {
+        method: "PUT",
+        headers: { ...headers, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          message: `Add render job ${jobId}`,
+          content: Buffer.from(html, "utf8").toString("base64"),
+          branch: "main"
+        })
+      });
+
+      if (!upload.ok) {
+        const detail = await upload.text();
+        return { isError: true, content: [{ type: "text", text: `Upload scene gagal: HTTP ${upload.status}: ${detail.slice(0, 1200)}` }] };
+      }
+
+      const dispatch = await fetch(
+        `https://api.github.com/repos/${OWNER}/${REPO}/actions/workflows/redz-render-mp4.yml/dispatches`,
+        {
+          method: "POST",
+          headers: { ...headers, "Content-Type": "application/json" },
+          body: JSON.stringify({
+            ref: "main",
+            inputs: { html_path: path, duration: String(duration), fps: String(fps) }
+          })
+        }
+      );
+
+      if (!dispatch.ok) {
+        const detail = await dispatch.text();
+        return { isError: true, content: [{ type: "text", text: `Scene sudah diunggah, tetapi workflow gagal dipicu: HTTP ${dispatch.status}: ${detail.slice(0, 1200)}` }] };
+      }
+
+      return {
+        content: [{
+          type: "text",
+          text: `Render berhasil dipicu. Job: ${jobId}\nDurasi: ${duration}s | FPS: ${fps}\nWorkflow: https://github.com/${OWNER}/${REPO}/actions/workflows/redz-render-mp4.yml\nScene: ${path}\nBuka workflow untuk memantau proses dan mengunduh artifact redz-final-mp4 setelah selesai.`
+        }]
+      };
+    }
   );
 
 });
