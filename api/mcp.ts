@@ -103,6 +103,71 @@ async function githubUpload(
   return { ok: true, detail: "uploaded" };
 }
 
+
+async function pollinationsImage(
+  prompt: string,
+  width: number,
+  height: number,
+  seed?: number
+): Promise<{ bytes: Buffer; ext: string; mime: string }> {
+  const params = new URLSearchParams({
+    width: String(width),
+    height: String(height),
+    nologo: "true"
+  });
+  if (seed !== undefined) params.set("seed", String(seed));
+
+  const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?${params.toString()}`;
+  const response = await fetch(url, {
+    signal: AbortSignal.timeout(120000),
+    headers: { Accept: "image/*" }
+  });
+
+  if (!response.ok) {
+    throw new Error(`Pollinations HTTP ${response.status}: ${(await response.text()).slice(0, 500)}`);
+  }
+
+  const mime = (response.headers.get("content-type") || "").split(";")[0].toLowerCase();
+  const bytes = Buffer.from(await response.arrayBuffer());
+
+  if (!bytes.length || bytes.length > 15 * 1024 * 1024) {
+    throw new Error(`Ukuran gambar tidak valid: ${bytes.length} bytes.`);
+  }
+
+  let ext = "";
+  let actualMime = "";
+  if (bytes.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff]))) {
+    ext = "jpg"; actualMime = "image/jpeg";
+  } else if (bytes.subarray(0, 8).equals(Buffer.from([137,80,78,71,13,10,26,10]))) {
+    ext = "png"; actualMime = "image/png";
+  } else if (bytes.toString("ascii", 0, 4) === "RIFF" && bytes.toString("ascii", 8, 12) === "WEBP") {
+    ext = "webp"; actualMime = "image/webp";
+  } else {
+    throw new Error(`Respons bukan gambar JPEG/PNG/WebP. Content-Type: ${mime || "unknown"}`);
+  }
+
+  return { bytes, ext, mime: actualMime };
+}
+
+async function githubGet(path: string, token: string): Promise<any> {
+  const response = await fetch(`https://api.github.com/repos/${OWNER}/${REPO}/${path}`, {
+    headers: {
+      Authorization: `Bearer ${token}`,
+      Accept: "application/vnd.github+json",
+      "X-GitHub-Api-Version": "2022-11-28"
+    },
+    signal: AbortSignal.timeout(30000)
+  });
+  if (!response.ok) {
+    throw new Error(`GitHub API HTTP ${response.status}: ${(await response.text()).slice(0, 700)}`);
+  }
+  return response.json();
+}
+
+function githubRaw(path: string): string {
+  return `https://raw.githubusercontent.com/${OWNER}/${REPO}/main/${path.split("/").map(encodeURIComponent).join("/")}`;
+}
+
 const handler = createMcpHandler((server) => {
   server.registerTool(
     "redz_list_styles",
@@ -258,6 +323,234 @@ const handler = createMcpHandler((server) => {
           ].join("\n")
         }]
       };
+    }
+  );
+
+
+  // Pollinations public image endpoint — no API key.
+  server.registerTool(
+    "redz_generate_image",
+    {
+      description: "Generate an original image directly through the public Pollinations image endpoint without an API key. Automatically detects JPEG, PNG or WebP, stores it in the Redz asset library and returns its URL.",
+      inputSchema: z.object({
+        prompt: z.string().trim().min(3).max(3000),
+        width: z.number().int().min(512).max(2048).default(1024),
+        height: z.number().int().min(512).max(2048).default(1024),
+        seed: z.number().int().optional()
+      })
+    },
+    async ({ prompt, width, height, seed }) => {
+      const token = process.env.GITHUB_TOKEN;
+      if (!token) return { isError: true, content: [{ type: "text", text: "GITHUB_TOKEN belum tersedia. Diperlukan untuk menyimpan gambar ke repository." }] };
+
+      try {
+        const result = await pollinationsImage(prompt, width, height, seed);
+        const id = randomUUID();
+        const path = `renders/assets/${id}.${result.ext}`;
+        const uploaded = await githubUpload(path, result.bytes, `Add Pollinations image asset ${id}`, token);
+        if (!uploaded.ok) throw new Error(uploaded.detail);
+
+        return { content: [{ type: "text", text: JSON.stringify({
+          success: true, provider: "Pollinations public image endpoint",
+          authentication: "No Pollinations API key used",
+          prompt, width, height, format: result.ext, mime: result.mime,
+          bytes: result.bytes.length, path, url: githubRaw(path)
+        }, null, 2) }] };
+      } catch (e) {
+        return { isError: true, content: [{ type: "text", text: `Image generation failed: ${e instanceof Error ? e.message : String(e)}` }] };
+      }
+    }
+  );
+
+  // Generate up to four visual assets in one request.
+  server.registerTool(
+    "redz_generate_image_set",
+    {
+      description: "Generate a coordinated set of up to four distinct images from prompts using Pollinations without an API key. Saves each image and returns all asset URLs.",
+      inputSchema: z.object({
+        prompts: z.array(z.string().trim().min(3).max(2500)).min(2).max(4),
+        width: z.number().int().min(512).max(2048).default(1024),
+        height: z.number().int().min(512).max(2048).default(1024)
+      })
+    },
+    async ({ prompts, width, height }) => {
+      const token = process.env.GITHUB_TOKEN;
+      if (!token) return { isError: true, content: [{ type: "text", text: "GITHUB_TOKEN belum tersedia." }] };
+
+      const results = [];
+      try {
+        for (let i = 0; i < prompts.length; i++) {
+          const image = await pollinationsImage(prompts[i], width, height);
+          const id = randomUUID();
+          const path = `renders/assets/${id}.${image.ext}`;
+          const uploaded = await githubUpload(path, image.bytes, `Add Pollinations image set asset ${id}`, token);
+          if (!uploaded.ok) throw new Error(uploaded.detail);
+          results.push({ index: i + 1, prompt: prompts[i], format: image.ext, bytes: image.bytes.length, path, url: githubRaw(path) });
+        }
+        return { content: [{ type: "text", text: JSON.stringify({ success: true, count: results.length, provider: "Pollinations public endpoint", assets: results }, null, 2) }] };
+      } catch (e) {
+        return { isError: true, content: [{ type: "text", text: `Image set failed after ${results.length} image(s): ${e instanceof Error ? e.message : String(e)}\n${JSON.stringify(results)}` }] };
+      }
+    }
+  );
+
+  // Persistent character bible for visual continuity across episodes.
+  server.registerTool(
+    "redz_create_character_bible",
+    {
+      description: "Save an AI-authored character bible with appearance, personality, proportions, wardrobe, visual invariants and reference image URLs. Returns a permanent repository URL for reuse across scenes and episodes.",
+      inputSchema: z.object({
+        name: z.string().trim().min(1).max(100),
+        description: z.string().trim().min(20).max(12000),
+        visual_invariants: z.array(z.string().trim().min(2).max(500)).max(30).default([]),
+        reference_image_urls: z.array(z.string().url()).max(8).default([])
+      })
+    },
+    async ({ name, description, visual_invariants, reference_image_urls }) => {
+      const token = process.env.GITHUB_TOKEN;
+      if (!token) return { isError: true, content: [{ type: "text", text: "GITHUB_TOKEN belum tersedia." }] };
+
+      const id = randomUUID();
+      const path = `renders/characters/${id}.json`;
+      const bible = {
+        schema: "redz-character-bible-v1",
+        id, name, description, visual_invariants, reference_image_urls,
+        created_at: new Date().toISOString(),
+        instruction: "Preserve this character identity and visual invariants in every scene. Do not redesign without explicit user direction."
+      };
+      const uploaded = await githubUpload(path, Buffer.from(JSON.stringify(bible, null, 2)), `Add character bible ${name}`, token);
+      if (!uploaded.ok) return { isError: true, content: [{ type: "text", text: uploaded.detail }] };
+      return { content: [{ type: "text", text: JSON.stringify({ success: true, character_bible: bible, path, url: githubRaw(path) }, null, 2) }] };
+    }
+  );
+
+  // Browse generated image assets.
+  server.registerTool(
+    "redz_list_image_assets",
+    {
+      description: "List generated Redz image assets stored in renders/assets, including real file formats, sizes and direct URLs.",
+      inputSchema: z.object({ limit: z.number().int().min(1).max(100).default(30) })
+    },
+    async ({ limit }) => {
+      const token = process.env.GITHUB_TOKEN;
+      if (!token) return { isError: true, content: [{ type: "text", text: "GITHUB_TOKEN belum tersedia." }] };
+      try {
+        const data = await githubGet("contents/renders/assets?ref=main", token);
+        const assets = (Array.isArray(data) ? data : []).filter((x: any) => x.type === "file").slice(0, limit).map((x: any) => ({
+          name: x.name, size: x.size, path: x.path, url: githubRaw(x.path), sha: x.sha
+        }));
+        return { content: [{ type: "text", text: JSON.stringify({ count: assets.length, assets }, null, 2) }] };
+      } catch (e) {
+        return { isError: true, content: [{ type: "text", text: e instanceof Error ? e.message : String(e) }] };
+      }
+    }
+  );
+
+  // Static scene quality audit.
+  server.registerTool(
+    "redz_audit_scene",
+    {
+      description: "Run an extended static quality audit on an AI-authored HTML scene. Checks render contract, dimensions, deterministic rendering risks, external assets, missing metadata and common timeline hazards. This is a static audit, not a visual render test.",
+      inputSchema: z.object({ html: z.string().min(100).max(800000) })
+    },
+    async ({ html }) => {
+      const checks: string[] = [];
+      const warnings: string[] = [];
+      const errors: string[] = [];
+      if (!/<html[\s>]/i.test(html)) errors.push("Missing complete HTML document.");
+      if (!/window\s*\.\s*FILM\s*=/.test(html)) errors.push("Missing window.FILM.");
+      if (!/window\s*\.\s*renderAt\s*=/.test(html)) errors.push("Missing window.renderAt.");
+      if (!/width\s*:\s*(720|1080|1920)/i.test(html) && !/w\s*:\s*(720|1080|1920)/i.test(html)) warnings.push("Could not identify a common output width.");
+      if (/requestAnimationFrame\s*\(/.test(html)) warnings.push("requestAnimationFrame found; ensure renderAt(t) remains deterministic.");
+      if (/Math\.random\s*\(/.test(html)) warnings.push("Math.random found; generate random values once during initialization.");
+      if (/Date\.now\s*\(|performance\.now\s*\(/.test(html)) warnings.push("Wall-clock timing found; use absolute timeline time.");
+      if (/setInterval\s*\(|setTimeout\s*\(/.test(html)) warnings.push("Timer-based animation found; it may not render deterministically.");
+      if (/https?:\/\/(?!raw\.githubusercontent\.com|images\.unsplash\.com|fonts\.googleapis\.com)/i.test(html)) warnings.push("External network resources detected; verify availability during hosted rendering.");
+      if (!/<meta[^>]+name=["']viewport["']/i.test(html)) warnings.push("Missing viewport metadata.");
+      if (!/window\.FILM\s*=\s*\{[^}]*duration/s.test(html)) warnings.push("FILM duration metadata may be missing.");
+      if (!/window\.FILM\s*=\s*\{[^}]*fps/s.test(html)) warnings.push("FILM FPS metadata may be missing.");
+      if (html.length < 1500) warnings.push("Scene source is unusually short; verify that it contains a complete animation.");
+      checks.push("HTML document", "FILM/renderAt contract", "timeline determinism heuristics", "external dependency scan", "metadata scan");
+      return { content: [{ type: "text", text: JSON.stringify({
+        audit: errors.length ? "FAIL" : warnings.length ? "PASS_WITH_WARNINGS" : "PASS",
+        checks, errors, warnings, html_bytes: Buffer.byteLength(html, "utf8"),
+        note: "Static analysis only. A successful audit does not prove visual quality or guarantee a successful MP4 render."
+      }, null, 2) }] };
+    }
+  );
+
+  // Check latest or a specific render run.
+  server.registerTool(
+    "redz_get_render_status",
+    {
+      description: "Check the live GitHub Actions MP4 render status. Pass a run_id for a specific job, or omit it to inspect the latest run.",
+      inputSchema: z.object({ run_id: z.number().int().positive().optional() })
+    },
+    async ({ run_id }) => {
+      const token = process.env.GITHUB_TOKEN;
+      if (!token) return { isError: true, content: [{ type: "text", text: "GITHUB_TOKEN belum tersedia." }] };
+      try {
+        const data = run_id
+          ? await githubGet(`actions/runs/${run_id}`, token)
+          : (await githubGet("actions/workflows/redz-render-mp4.yml/runs?per_page=1", token)).workflow_runs?.[0];
+        if (!data) return { content: [{ type: "text", text: "Belum ada render workflow yang ditemukan." }] };
+        return { content: [{ type: "text", text: JSON.stringify({
+          id: data.id, status: data.status, conclusion: data.conclusion,
+          name: data.name, event: data.event, created_at: data.created_at,
+          updated_at: data.updated_at, html_url: data.html_url,
+          artifacts_url: data.artifacts_url,
+          message: data.status === "completed" && data.conclusion === "success" ? "Render completed successfully." : "Render has not completed successfully yet."
+        }, null, 2) }] };
+      } catch (e) {
+        return { isError: true, content: [{ type: "text", text: e instanceof Error ? e.message : String(e) }] };
+      }
+    }
+  );
+
+  // Render history.
+  server.registerTool(
+    "redz_list_render_jobs",
+    {
+      description: "List recent Redz MP4 render jobs with status, conclusion, timestamps and workflow links.",
+      inputSchema: z.object({ limit: z.number().int().min(1).max(30).default(10) })
+    },
+    async ({ limit }) => {
+      const token = process.env.GITHUB_TOKEN;
+      if (!token) return { isError: true, content: [{ type: "text", text: "GITHUB_TOKEN belum tersedia." }] };
+      try {
+        const data = await githubGet(`actions/workflows/redz-render-mp4.yml/runs?per_page=${limit}`, token);
+        const runs = (data.workflow_runs || []).map((r: any) => ({
+          id: r.id, status: r.status, conclusion: r.conclusion,
+          created_at: r.created_at, updated_at: r.updated_at, url: r.html_url
+        }));
+        return { content: [{ type: "text", text: JSON.stringify({ total_count: data.total_count, runs }, null, 2) }] };
+      } catch (e) {
+        return { isError: true, content: [{ type: "text", text: e instanceof Error ? e.message : String(e) }] };
+      }
+    }
+  );
+
+  // Inspect downloadable artifacts for a render run.
+  server.registerTool(
+    "redz_get_render_artifacts",
+    {
+      description: "Inspect artifacts produced by a GitHub Actions render run, including redz-final-mp4 and QA contact sheet, expiration and download endpoint.",
+      inputSchema: z.object({ run_id: z.number().int().positive() })
+    },
+    async ({ run_id }) => {
+      const token = process.env.GITHUB_TOKEN;
+      if (!token) return { isError: true, content: [{ type: "text", text: "GITHUB_TOKEN belum tersedia." }] };
+      try {
+        const data = await githubGet(`actions/runs/${run_id}/artifacts?per_page=100`, token);
+        const artifacts = (data.artifacts || []).map((a: any) => ({
+          id: a.id, name: a.name, size_in_bytes: a.size_in_bytes,
+          expired: a.expired, created_at: a.created_at,
+          expires_at: a.expires_at, archive_download_url: a.archive_download_url
+        }));
+        return { content: [{ type: "text", text: JSON.stringify({ run_id, total_count: data.total_count, artifacts }, null, 2) }] };
+      } catch (e) {
+        return { isError: true, content: [{ type: "text", text: e instanceof Error ? e.message : String(e) }] };
+      }
     }
   );
 

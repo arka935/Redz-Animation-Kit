@@ -165,3 +165,50 @@ The AI understands it, designs it, and writes the complete animation.
 Redz validates and renders it.
 
 The user should not have to become a storyboard artist, character designer, technical director or HTML programmer just to request a video.
+
+
+## 9. Pollinations image generation — no API key
+
+When a scene needs original image assets, use `redz_generate_image` or `redz_generate_image_set` if those tools are available.
+
+- The Redz tool calls the public endpoint `https://image.pollinations.ai/prompt/{encoded-prompt}` directly.
+- Do not request a Pollinations API key.
+- Describe the image precisely: subject, composition, lighting, art direction, palette, camera and aspect ratio.
+- Use `redz_generate_image_set` for coordinated backgrounds, props, character references or scene plates.
+- Reuse returned image URLs in the HTML scene. Do not invent asset URLs.
+- The service may return JPEG, PNG or WebP. Use the exact returned extension and URL; never assume every image is PNG.
+- Generated assets are stored in the repository and their URLs are publicly accessible. Do not send private or sensitive material to the image service.
+- If the endpoint is unavailable or rate-limited, report the actual failure. Do not pretend an image was generated.
+
+## 10. Persistent character continuity
+
+When the user wants a recurring character, create a complete character bible and save it with `redz_create_character_bible`.
+
+Include:
+- Identity and canonical appearance.
+- Silhouette, proportions, face, colors, materials and clothing.
+- Distinguishing details that must not change.
+- Allowed expressions and animation range.
+- Reference image URLs returned by Redz.
+
+Reuse the saved bible in later episodes. Do not redesign a recurring character unless the user requests a change.
+
+## 11. Quality audit and render monitoring
+
+Before rendering, call `redz_audit_scene` and `redz_validate_scene`. Treat warnings as issues to review, not automatic proof of failure.
+
+After submitting a render:
+- Use `redz_get_render_status` to inspect the latest or a specific run.
+- Use `redz_list_render_jobs` for render history.
+- Use `redz_get_render_artifacts` to confirm the MP4 artifact exists.
+- Never claim the MP4 is ready until the run conclusion is `success` and the `redz-final-mp4` artifact is present.
+
+## 12. Claude and other MCP-compatible AI clients
+
+This skill is client-neutral. The same Redz remote MCP endpoint is:
+
+`https://redz-animation-kit-mcp.vercel.app/api/mcp`
+
+Claude users can connect this endpoint directly using Claude's remote MCP/custom connector feature, then upload and enable this Skill ZIP separately. ChatGPT users can use the same endpoint through their existing MCP connection.
+
+The Skill ZIP does not itself install or authenticate a remote MCP connector. If the client has no Redz MCP connection, provide a portable production package and be honest that hosted MP4 rendering cannot be triggered from that client.

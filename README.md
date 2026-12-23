@@ -70,3 +70,25 @@ Set `GITHUB_TOKEN` in the Vercel production environment.
 GitHub Actions uploads an artifact named `redz-final-mp4` after a successful render.
 
 The artifact is available from the corresponding workflow run.
+
+
+## Advanced MCP tools
+
+- `redz_generate_image` — direct Pollinations public image endpoint; no Pollinations API key.
+- `redz_generate_image_set` — generate a coordinated set of up to four images.
+- `redz_list_image_assets` — browse saved image assets.
+- `redz_create_character_bible` — persist character design and visual invariants.
+- `redz_audit_scene` — extended static scene quality audit.
+- `redz_get_render_status` — inspect a render run.
+- `redz_list_render_jobs` — inspect recent render history.
+- `redz_get_render_artifacts` — inspect MP4 and QA artifacts.
+
+The Pollinations image endpoint is called directly by Redz. `GITHUB_TOKEN` is still required to store assets and dispatch hosted render jobs. Generated image assets are stored in the public repository.
+
+## Claude compatibility
+
+Use the same remote MCP endpoint in Claude and upload the generated Skill ZIP separately. Build the ZIP with:
+
+`python3 skills/redz-animation-kit/scripts/build_claude_skill.py`
+
+Output: `dist/redz-animation-kit-claude-skill.zip`.
