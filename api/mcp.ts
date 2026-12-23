@@ -1,7 +1,6 @@
 import { createMcpHandler } from "mcp-handler";
 import { z } from "zod";
 import { randomUUID } from "node:crypto";
-import { generateCharacterRigCode } from "./character-rig.js";
 
 const OWNER = "arka935";
 const REPO = "Redz-Animation-Kit";
@@ -28,11 +27,87 @@ const styles = [
   ["S18", "3D cutaway animation"]
 ];
 
+type SceneReport = {
+  valid: boolean;
+  errors: string[];
+  warnings: string[];
+};
+
+function inspectScene(html: string): SceneReport {
+  const errors: string[] = [];
+  const warnings: string[] = [];
+
+  if (!/<html[\s>]/i.test(html)) {
+    errors.push("Dokumen harus berupa HTML lengkap.");
+  }
+
+  if (!/window\s*\.\s*FILM\s*=/.test(html)) {
+    errors.push("Scene harus mendefinisikan window.FILM.");
+  }
+
+  if (!/window\s*\.\s*renderAt\s*=/.test(html)) {
+    errors.push("Scene harus mendefinisikan window.renderAt = function(t) atau arrow function.");
+  }
+
+  if (/requestAnimationFrame\s*\(/.test(html)) {
+    warnings.push("requestAnimationFrame terdeteksi. Pastikan renderAt(t) mengatur seluruh scene berdasarkan waktu t dan tidak bergantung pada animasi real-time.");
+  }
+
+  if (/Math\.random\s*\(/.test(html)) {
+    warnings.push("Math.random terdeteksi. Gunakan nilai acak yang dibuat sekali saat inisialisasi, bukan saat render setiap frame.");
+  }
+
+  if (html.length < 500) {
+    warnings.push("Scene sangat pendek. Periksa apakah semua elemen visual sudah dibuat.");
+  }
+
+  return {
+    valid: errors.length === 0,
+    errors,
+    warnings
+  };
+}
+
+async function githubUpload(
+  path: string,
+  bytes: Buffer,
+  message: string,
+  token: string
+): Promise<{ ok: boolean; detail: string }> {
+  const encodedPath = path.split("/").map(encodeURIComponent).join("/");
+  const response = await fetch(
+    `https://api.github.com/repos/${OWNER}/${REPO}/contents/${encodedPath}`,
+    {
+      method: "PUT",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        message,
+        content: bytes.toString("base64"),
+        branch: "main"
+      })
+    }
+  );
+
+  if (!response.ok) {
+    return {
+      ok: false,
+      detail: `HTTP ${response.status}: ${(await response.text()).slice(0, 1200)}`
+    };
+  }
+
+  return { ok: true, detail: "uploaded" };
+}
+
 const handler = createMcpHandler((server) => {
   server.registerTool(
     "redz_list_styles",
     {
-      description: "List all 18 Redz Animation Kit styles.",
+      description: "List all 18 visual styles supported by Redz Animation Kit. The AI chooses a suitable style based on the user's prompt.",
       inputSchema: z.object({})
     },
     async () => ({
@@ -46,7 +121,7 @@ const handler = createMcpHandler((server) => {
   server.registerTool(
     "redz_read_guide",
     {
-      description: "Read a Markdown guide from Redz Animation Kit. Use a path under skills/redz-animation-kit/.",
+      description: "Read a Redz Markdown style guide or production reference. Only use paths inside skills/redz-animation-kit/.",
       inputSchema: z.object({
         path: z.string().min(1).max(240)
       })
@@ -62,10 +137,7 @@ const handler = createMcpHandler((server) => {
       ) {
         return {
           isError: true,
-          content: [{
-            type: "text",
-            text: "Invalid guide path."
-          }]
+          content: [{ type: "text", text: "Invalid guide path." }]
         };
       }
 
@@ -99,10 +171,10 @@ const handler = createMcpHandler((server) => {
   server.registerTool(
     "redz_create_production_brief",
     {
-      description: "Create a production brief for a Redz Animation Kit video.",
+      description: "Package the user's complete free-form prompt and production settings. The AI, not this tool, interprets the story and designs the characters and scenes.",
       inputSchema: z.object({
-        topic: z.string().min(3).max(1200),
-        style: z.string().default("S07 - 3D cartoon Three.js"),
+        topic: z.string().trim().min(1).max(12000),
+        style: z.string().default("AI-selected from the original prompt"),
         aspect_ratio: z.enum(["9:16", "16:9", "1:1"]).default("9:16"),
         duration: z.number().int().min(5).max(180).default(30),
         fps: z.union([
@@ -111,103 +183,78 @@ const handler = createMcpHandler((server) => {
           z.literal(30),
           z.literal(60)
         ]).default(30),
-        audio: z.string().default("Indonesian voiceover + SFX")
+        audio: z.string().default("Silent unless an audio track is supplied")
       })
     },
     async ({ topic, style, aspect_ratio, duration, fps, audio }) => ({
       content: [{
         type: "text",
         text: [
-          "REDZ ANIMATION KIT - PRODUCTION BRIEF",
-          `Topic: ${topic}`,
-          `Style: ${style}`,
-          `Format: ${aspect_ratio}`,
+          "REDZ PRODUCTION BRIEF",
+          "",
+          "ORIGINAL USER PROMPT — SOURCE OF TRUTH:",
+          topic,
+          "",
+          `Visual style: ${style}`,
+          `Aspect ratio: ${aspect_ratio}`,
           `Duration: ${duration}s`,
-          `FPS: ${fps}`,
+          `Frame rate: ${fps}fps`,
           `Audio: ${audio}`,
           "",
-          "Production pipeline:",
-          "1. Review the matching style guide.",
-          "2. Create script and storyboard.",
-          "3. Build the scene using Three.js or Blender.",
-          "4. Render locally using Node.js/Python and FFmpeg.",
-          "5. Normalize and verify the final MP4.",
+          "AI DIRECTOR RESPONSIBILITIES:",
+          "Interpret the complete original prompt.",
+          "Infer character designs, objects, environments, actions, camera language, pacing and scene transitions.",
+          "Preserve all named characters and explicit details.",
+          "Fill unspecified details creatively without asking the user to complete character forms.",
+          "Create a complete animation scene and implement the deterministic renderAt(t) contract.",
           "",
-          "This MCP prepares production plans and retrieves guides. Actual video rendering runs locally."
+          "RENDER ENGINE:",
+          "Redz validates the HTML scene and renders it to MP4 using Playwright and FFmpeg."
         ].join("\n")
       }]
     })
   );
 
-
   server.registerTool(
     "redz_create_storyboard",
     {
-      description: "Turn the complete user prompt into a cinematic storyboard. Follow the actual story, characters, setting, actions and ending. Never insert Mimo, Raka or preset characters unless explicitly requested. Do not require separate character descriptions or attribute fields. Invent only reasonable missing details that fit the original story.",
+      description: "Prepare a timing framework for a storyboard. The AI must interpret the original prompt and write the actual scene content; this tool does not invent or replace the user's story.",
       inputSchema: z.object({
-        topic: z.string().min(3).max(1200),
-        style: z.string().default("S07 - 3D cartoon shorts - Three.js"),
+        topic: z.string().trim().min(1).max(12000),
+        duration: z.number().int().min(5).max(180).default(30),
         aspect_ratio: z.enum(["9:16", "16:9", "1:1"]).default("9:16"),
-        duration: z.number().int().min(5).max(180).default(35),
-        fps: z.union([z.literal(24), z.literal(25), z.literal(30), z.literal(60)]).default(30),
-        characters: z.string().max(1200).default("Preserve all characters and traits from the original story. Do not add preset characters.")
+        fps: z.union([
+          z.literal(24),
+          z.literal(25),
+          z.literal(30),
+          z.literal(60)
+        ]).default(30)
       })
     },
-    async ({ topic, style, aspect_ratio, duration, fps, characters }) => {
-      const beats = [
-        "OPENING HOOK",
-        "STORY INTRODUCTION",
-        "INCITING EVENT",
-        "CHARACTER RESPONSE",
-        "STORY DEVELOPMENT",
-        "INTERACTION",
-        "RISING ACTION",
-        "TURNING POINT",
-        "CLIMAX",
-        "RESOLUTION",
-        "EMOTIONAL PAYOFF",
-        "FINAL SHOT"
-      ];
-
-      const count = Math.min(12, Math.max(3, Math.ceil(duration / 5)));
-      const sentences = topic.split(/(?<=[.!?])\s+|\n+/).filter(Boolean);
-
+    async ({ topic, duration, aspect_ratio, fps }) => {
+      const count = Math.max(3, Math.min(18, Math.ceil(duration / 4)));
       const shots = Array.from({ length: count }, (_, i) => {
-        const beat = beats[Math.round(i * (beats.length - 1) / Math.max(1, count - 1))];
-        const start = Math.floor(i * duration / count);
-        const finish = Math.floor((i + 1) * duration / count);
-        const context = sentences.length
-          ? sentences[Math.min(sentences.length - 1, Math.floor(i * sentences.length / count))]
-          : topic;
+        const start = (i * duration) / count;
+        const end = ((i + 1) * duration) / count;
 
-        return [
-          `SHOT ${String(i + 1).padStart(2, "0")} — ${beat}`,
-          `Time: ${start}s–${finish}s`,
-          `Original story context: ${context}`,
-          `Full original user prompt: ${topic}`,
-          `Character continuity: ${characters}`,
-          "Visual design: Infer character appearance, clothing, colors, species, props and environment from the complete prompt. Fill unspecified details creatively without asking the user.",
-          "Action: Show a concrete event that advances the actual story. Avoid unrelated invented subplots.",
-          "Expression: Match facial expressions and body language to the character and situation.",
-          "Camera: Choose cinematic framing and movement appropriate to the action.",
-          "Audio: Use fitting ambience, music, sound effects and relevant dialogue.",
-          "Animation: Smooth movement, anticipation, follow-through and consistent character design."
-        ].join("\n");
+        return `SHOT ${String(i + 1).padStart(2, "0")}: ${start.toFixed(2)}s–${end.toFixed(2)}s\nAI director: determine the actual event, character performance, setting, camera and transition from the original story.`;
       });
 
       return {
         content: [{
           type: "text",
           text: [
-            "REDZ — FREE-FORM STORYBOARD",
-            "The complete original prompt is the source of truth. Do not replace it with a preset story.",
-            `Original prompt: ${topic}`,
-            `Style: ${style}`,
-            `Format: ${aspect_ratio}`,
-            `Duration: ${duration}s | FPS: ${fps}`,
-            `Shots: ${count}`,
+            "REDZ STORYBOARD TIMELINE",
+            `Duration: ${duration}s`,
+            `Aspect ratio: ${aspect_ratio}`,
+            `FPS: ${fps}`,
             "",
-            ...shots.flatMap(shot => [shot, ""])
+            "COMPLETE ORIGINAL PROMPT:",
+            topic,
+            "",
+            "The AI must write the real visual content for every shot. The timeline below is only a timing framework.",
+            "",
+            ...shots
           ].join("\n")
         }]
       };
@@ -215,222 +262,192 @@ const handler = createMcpHandler((server) => {
   );
 
   server.registerTool(
-    "redz_generate_threejs_scene",
+    "redz_validate_scene",
     {
-      description: "Generate a runnable Three.js procedural starter scene with lighting, camera, character placeholder and smooth animation. Returns source code, not an MP4.",
+      description: "Validate a complete HTML animation before rendering. Requires window.FILM and deterministic window.renderAt(t).",
       inputSchema: z.object({
-        topic: z.string().min(3).max(1200),
-        aspect_ratio: z.enum(["9:16", "16:9", "1:1"]).default("9:16"),
-        fps: z.union([z.literal(24), z.literal(25), z.literal(30), z.literal(60)]).default(30)
+        html: z.string().min(100).max(800000)
       })
     },
-    async ({ topic, aspect_ratio, fps }) => {
-      const code = `// REDZ ANIMATION KIT — THREE.JS SCENE
-// Topic: ${topic.replace(/[\r\n]+/g, " ").replace(/\*\//g, "* /").slice(0, 240)}
-// Format: ${aspect_ratio} | Target FPS: ${fps}
-// Starter scene: replace primitive geometry with production character assets.
-
-import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js";
-
-const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x101827);
-scene.fog = new THREE.Fog(0x101827, 10, 28);
-
-const camera = new THREE.PerspectiveCamera(38, innerWidth / innerHeight, 0.1, 100);
-camera.position.set(0, 3.2, 8.5);
-camera.lookAt(0, 1.3, 0);
-
-const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-renderer.setSize(innerWidth, innerHeight);
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-renderer.outputColorSpace = THREE.SRGBColorSpace;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-document.body.style.margin = "0";
-document.body.style.overflow = "hidden";
-document.body.appendChild(renderer.domElement);
-
-scene.add(new THREE.HemisphereLight(0xc8e2ff, 0x263044, 2));
-const key = new THREE.DirectionalLight(0xffe2c2, 3);
-key.position.set(-4, 8, 5);
-key.castShadow = true;
-key.shadow.mapSize.set(2048, 2048);
-scene.add(key);
-
-const rim = new THREE.PointLight(0x42a5ff, 30, 14);
-rim.position.set(3, 4, -3);
-scene.add(rim);
-
-const floor = new THREE.Mesh(
-  new THREE.PlaneGeometry(30, 30),
-  new THREE.MeshStandardMaterial({ color: 0x263449, roughness: 0.9 })
-);
-floor.rotation.x = -Math.PI / 2;
-floor.receiveShadow = true;
-scene.add(floor);
-
-const character = new THREE.Group();
-scene.add(character);
-
-const bodyMat = new THREE.MeshStandardMaterial({ color: 0x3979a8, roughness: 0.7 });
-const darkMat = new THREE.MeshStandardMaterial({ color: 0x172233 });
-const eyeMat = new THREE.MeshStandardMaterial({ color: 0xffffff });
-const glowMat = new THREE.MeshStandardMaterial({
-  color: 0x72d8ff, emissive: 0x164c70
-});
-
-function sphere(parent, radius, position, material, scale = [1,1,1]) {
-  const mesh = new THREE.Mesh(
-    new THREE.SphereGeometry(radius, 32, 24), material
-  );
-  mesh.position.set(...position);
-  mesh.scale.set(...scale);
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
-  parent.add(mesh);
-  return mesh;
-}
-
-sphere(character, 0.55, [0,1.05,0], bodyMat, [0.78,1,0.52]);
-sphere(character, 0.58, [0,2.05,0.02], bodyMat, [1,0.92,0.86]);
-sphere(character, 0.19, [-0.38,2.53,0], darkMat, [0.72,1.25,0.55]);
-sphere(character, 0.19, [0.38,2.53,0], darkMat, [0.72,1.25,0.55]);
-sphere(character, 0.105, [-0.22,2.12,0.72], eyeMat, [0.8,1.1,0.45]);
-sphere(character, 0.105, [0.22,2.12,0.72], eyeMat, [0.8,1.1,0.45]);
-sphere(character, 0.052, [-0.20,2.11,0.77], darkMat);
-sphere(character, 0.052, [0.24,2.11,0.77], darkMat);
-sphere(character, 0.09, [0,2.34,0.78], glowMat, [1.1,0.65,0.45]);
-
-const leftArm = sphere(character, 0.16, [-0.65,1.35,0], bodyMat, [0.72,1.8,0.8]);
-const rightArm = sphere(character, 0.16, [0.65,1.35,0], bodyMat, [0.72,1.8,0.8]);
-const leftLeg = sphere(character, 0.19, [-0.25,0.42,0], darkMat, [0.8,1.5,0.9]);
-const rightLeg = sphere(character, 0.19, [0.25,0.42,0], darkMat, [0.8,1.5,0.9]);
-
-const clock = new THREE.Clock();
-const cameraStart = camera.position.clone();
-
-function animate() {
-  requestAnimationFrame(animate);
-  const t = clock.getElapsedTime();
-
-  character.position.y = 0.045 * Math.sin(t * 2.2);
-  character.rotation.y = 0.12 * Math.sin(t * 0.55);
-  leftArm.rotation.z = 0.12 * Math.sin(t * 2);
-  rightArm.rotation.z = -0.12 * Math.sin(t * 2);
-  leftLeg.rotation.x = 0.08 * Math.sin(t * 2);
-  rightLeg.rotation.x = -0.08 * Math.sin(t * 2);
-
-  camera.position.x = cameraStart.x + Math.sin(t * 0.18) * 0.35;
-  camera.lookAt(0, 1.35, 0);
-  renderer.render(scene, camera);
-}
-animate();
-
-addEventListener("resize", () => {
-  camera.aspect = innerWidth / innerHeight;
-  camera.updateProjectionMatrix();
-  renderer.setSize(innerWidth, innerHeight);
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-});
-`;
+    async ({ html }) => {
+      const report = inspectScene(html);
 
       return {
+        isError: !report.valid,
         content: [{
           type: "text",
-          text: code
+          text: [
+            report.valid ? "SCENE VALIDATION: PASS" : "SCENE VALIDATION: FAIL",
+            "",
+            ...(report.errors.length
+              ? ["ERRORS:", ...report.errors.map(x => `- ${x}`), ""]
+              : []),
+            ...(report.warnings.length
+              ? ["WARNINGS:", ...report.warnings.map(x => `- ${x}`), ""]
+              : ["No warnings.", ""]),
+            `HTML size: ${Buffer.byteLength(html, "utf8")} bytes`
+          ].join("\n")
         }]
       };
     }
   );
 
-
-  server.registerTool(
-    "redz_generate_character_rig",
-    {
-      description: "Generate a procedural Three.js character rig from the full character description supplied in topic. Supports custom colors, animal traits, wings and horns. Does not default to Mimo or Raka.",
-      inputSchema: z.object({
-        topic: z.string().min(3).max(1200),
-        aspect_ratio: z.enum(["9:16", "16:9", "1:1"]).default("9:16"),
-        fps: z.union([z.literal(24), z.literal(25), z.literal(30), z.literal(60)]).default(30),
-        mode: z.enum(["idle", "walk", "interact"]).default("walk")
-      })
-    },
-    async ({ topic, aspect_ratio, fps, mode }) => ({
-      content: [{
-        type: "text",
-        text: generateCharacterRigCode(topic, aspect_ratio, fps, mode)
-      }]
-    })
-  );
-
-
   server.registerTool(
     "redz_render_mp4",
     {
-      description: "Upload an HTML animation scene to GitHub and trigger the Redz GitHub Actions MP4 renderer. Returns the workflow URL.",
+      description: "Render the AI-authored complete HTML animation into a real MP4 using GitHub Actions, Playwright and FFmpeg. The AI must create the full scene itself and pass the HTML here. Optional audio_base64 accepts one audio track in WAV, MP3 or M4A format.",
       inputSchema: z.object({
         html: z.string().min(100).max(800000),
         duration: z.number().int().min(5).max(180).default(10),
-        fps: z.union([z.literal(24), z.literal(25), z.literal(30), z.literal(60)]).default(30)
+        fps: z.union([
+          z.literal(24),
+          z.literal(25),
+          z.literal(30),
+          z.literal(60)
+        ]).default(30),
+        audio_base64: z.string().max(11000000).optional(),
+        audio_format: z.enum(["wav", "mp3", "m4a"]).default("wav")
       })
     },
-    async ({ html, duration, fps }) => {
+    async ({ html, duration, fps, audio_base64, audio_format }) => {
+      const report = inspectScene(html);
+
+      if (!report.valid) {
+        return {
+          isError: true,
+          content: [{
+            type: "text",
+            text: [
+              "Scene belum dapat dirender.",
+              ...report.errors.map(x => `- ${x}`),
+              "",
+              "Perbaiki HTML dan jalankan validasi lagi."
+            ].join("\n")
+          }]
+        };
+      }
+
       const token = process.env.GITHUB_TOKEN;
+
       if (!token) {
-        return { isError: true, content: [{ type: "text", text: "GITHUB_TOKEN belum tersedia. Periksa environment variable Vercel." }] };
+        return {
+          isError: true,
+          content: [{
+            type: "text",
+            text: "GITHUB_TOKEN belum tersedia di environment Vercel."
+          }]
+        };
       }
 
       const jobId = randomUUID();
-      const path = `renders/jobs/${jobId}.html`;
-      const headers = {
-        Authorization: `Bearer ${token}`,
-        Accept: "application/vnd.github+json",
-        "X-GitHub-Api-Version": "2022-11-28"
-      };
+      const htmlPath = `renders/jobs/${jobId}.html`;
 
-      const uploadUrl = `https://api.github.com/repos/${OWNER}/${REPO}/contents/${path.split("/").map(encodeURIComponent).join("/")}`;
-      const upload = await fetch(uploadUrl, {
-        method: "PUT",
-        headers: { ...headers, "Content-Type": "application/json" },
-        body: JSON.stringify({
-          message: `Add render job ${jobId}`,
-          content: Buffer.from(html, "utf8").toString("base64"),
-          branch: "main"
-        })
-      });
+      const htmlUpload = await githubUpload(
+        htmlPath,
+        Buffer.from(html, "utf8"),
+        `Add Redz animation job ${jobId}`,
+        token
+      );
 
-      if (!upload.ok) {
-        const detail = await upload.text();
-        return { isError: true, content: [{ type: "text", text: `Upload scene gagal: HTTP ${upload.status}: ${detail.slice(0, 1200)}` }] };
+      if (!htmlUpload.ok) {
+        return {
+          isError: true,
+          content: [{
+            type: "text",
+            text: `Upload scene gagal: ${htmlUpload.detail}`
+          }]
+        };
+      }
+
+      let audioPath = "";
+
+      if (audio_base64) {
+        const audioBytes = Buffer.from(audio_base64, "base64");
+
+        if (
+          audioBytes.length < 100 ||
+          audioBytes.length > 8 * 1024 * 1024
+        ) {
+          return {
+            isError: true,
+            content: [{
+              type: "text",
+              text: "Audio harus berukuran antara 100 byte dan 8 MB."
+            }]
+          };
+        }
+
+        audioPath = `renders/jobs/${jobId}-audio.${audio_format}`;
+
+        const audioUpload = await githubUpload(
+          audioPath,
+          audioBytes,
+          `Add Redz audio track ${jobId}`,
+          token
+        );
+
+        if (!audioUpload.ok) {
+          return {
+            isError: true,
+            content: [{
+              type: "text",
+              text: `Scene terunggah, tetapi audio gagal diunggah: ${audioUpload.detail}`
+            }]
+          };
+        }
       }
 
       const dispatch = await fetch(
         `https://api.github.com/repos/${OWNER}/${REPO}/actions/workflows/redz-render-mp4.yml/dispatches`,
         {
           method: "POST",
-          headers: { ...headers, "Content-Type": "application/json" },
+          headers: {
+            Authorization: `Bearer ${token}`,
+            Accept: "application/vnd.github+json",
+            "X-GitHub-Api-Version": "2022-11-28",
+            "Content-Type": "application/json"
+          },
           body: JSON.stringify({
             ref: "main",
-            inputs: { html_path: path, duration: String(duration), fps: String(fps) }
+            inputs: {
+              html_path: htmlPath,
+              duration: String(duration),
+              fps: String(fps),
+              audio_path: audioPath
+            }
           })
         }
       );
 
       if (!dispatch.ok) {
-        const detail = await dispatch.text();
-        return { isError: true, content: [{ type: "text", text: `Scene sudah diunggah, tetapi workflow gagal dipicu: HTTP ${dispatch.status}: ${detail.slice(0, 1200)}` }] };
+        return {
+          isError: true,
+          content: [{
+            type: "text",
+            text: `Scene terunggah, tetapi GitHub Actions gagal dipicu: HTTP ${dispatch.status}: ${(await dispatch.text()).slice(0, 1200)}`
+          }]
+        };
       }
 
       return {
         content: [{
           type: "text",
-          text: `Render berhasil dipicu. Job: ${jobId}\nDurasi: ${duration}s | FPS: ${fps}\nWorkflow: https://github.com/${OWNER}/${REPO}/actions/workflows/redz-render-mp4.yml\nScene: ${path}\nBuka workflow untuk memantau proses dan mengunduh artifact redz-final-mp4 setelah selesai.`
+          text: [
+            "REDZ RENDER JOB BERHASIL DIKIRIM",
+            `Job ID: ${jobId}`,
+            `Duration: ${duration}s`,
+            `FPS: ${fps}`,
+            `Audio: ${audioPath ? "Included" : "Tidak disertakan"}`,
+            `Scene: ${htmlPath}`,
+            "",
+            `Workflow: https://github.com/${OWNER}/${REPO}/actions/workflows/redz-render-mp4.yml`,
+            "",
+            "Buka workflow untuk memantau proses. Setelah status berhasil, unduh artifact redz-final-mp4."
+          ].join("\n")
         }]
       };
     }
   );
-
 });
 
 export default { fetch: handler };

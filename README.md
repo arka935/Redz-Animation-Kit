@@ -1,32 +1,72 @@
-# Redz Animation Kit (`/redz-animation-kit`)
+# Redz Animation Kit
 
-One command, `/redz-animation-kit`, that turns a sentence into a finished, verified `.mp4` animated video across **all AI agents** (Claude, Gemini, Cursor, Codex, Antigravity).
+**AI-directed animation production with a real MP4 rendering engine.**
 
-Includes **18 dedicated dual-engine style guides** (all 15 Boris code-built styles S01-S15, S16 Blocky Armor & Liquids Shorts in Three.js + Blender, S17 Motion-Defined Optical Illusions, S18 3D Cutaway Animation + Astra 5-phase reference-to-code gated workflow), **2 bonus editing kits** (talking-head recut and intro edit), **68+ numbered prompt cards**, **Node.js + Python headless toolchains**, **zero-ElevenLabs local AI voiceover + SFX**, and **24 additional animation and anti-slop design playbooks** (Coded 3D Diorama Shorts, mg-styles-15, anidoodle-32, Papercraft, Buat-Video-AI, Remotion, HyperFrames, Anime Sakuga, Manim, Excalidraw, Lottie, ComfyUI/Real-ESRGAN/rembg).
+Redz separates creative intelligence from deterministic rendering:
 
-## Use it
+- The AI model interprets the user's natural-language prompt.
+- The AI designs the characters, story, environments, props, actions, camera and animation.
+- The AI authors the complete HTML animation scene.
+- Redz MCP validates the scene and submits a rendering job.
+- GitHub Actions runs Playwright and FFmpeg to produce the final MP4.
 
-1. **Add the plugin**:
-   - **Claude**: Open Plugins -> Add -> Upload plugin, and drop `redz-animation-kit.zip` in (do not unzip it). In Claude Code you can also run `claude --plugin-dir redz-animation-kit.zip`.
-   - **Gemini / Cursor / Codex / Antigravity / Any AI Agent**: Unzip and run `./install.sh` (macOS/Linux) or `.\install.ps1` (Windows). It installs only the single `/redz-animation-kit` menu and automatically cleans up any older multi-skill installs.
-2. **Requirements**: Have Node 18+ and `ffmpeg` installed (plus Python 3.10+ for local AI voiceover, optical illusions, and MP4 QA). For the Blender route, open Blender with a Blender MCP connection and allow control. Without Blender, everything runs through `three.js` / HTML5 pages rendered by a headless browser.
-3. **Run it**: Type `/redz-animation-kit` and one or two sentences, for example:
-   - `/redz-animation-kit make a 30s low poly short about why casinos have no clocks`
-   - `/redz-animation-kit bikin video blocky armor test survive tank 9:16 pake three.js`
-   - `/redz-animation-kit bikin video optical illusion pause and the cat disappears`
+The user does not need to fill out separate character-description forms.
 
-The agent asks 1-3 short clarifying questions only if your brief is unclear, picks the style and engine (Three.js or Blender), writes the script, generates local AI voiceover + SFX (zero ElevenLabs), shows one test frame, renders, and verifies one final `.mp4` with sound.
+## MCP endpoint
 
-## What is inside
+`https://redz-animation-kit-mcp.vercel.app/api/mcp`
 
-- `skills/redz-animation-kit/SKILL.md`: the single-menu router. Picks the style and route and loads only what the job needs.
-- `skills/redz-animation-kit/styles/`: 18 dedicated per-style guides (`S01`-`S18`) with exact palettes, lenses, Three.js & Blender routes, shot cards, traps, and ship checks.
-- `skills/redz-animation-kit/guides/`: the 9-step production line, shared toolkit, engines guide, ground rules, and bonus editing kits (`B1`, `B2`).
-- `skills/redz-animation-kit/prompts/`: the numbered prompt libraries (`P01`-`P68`, Blocky Armor/Liquids prompts, Optical Illusion prompts).
-- `skills/redz-animation-kit/tools/`: Node.js 18+ scripts for project setup, previews, Puppeteer rendering, captions, audio mix, and Blender/page engines (`lib.mjs`, `new.mjs`, `preview.mjs`, `render.mjs`, `captions.mjs`, `mix.mjs`, `engine.mjs`, `blender-engine.mjs`, plus `starter/`).
-- `skills/redz-animation-kit/scripts/`: Python CLI tools for environment checks, zero-ElevenLabs AI voiceover (`edge-tts`/`kokoro`/`piper`), procedural SFX, auto-ducking audio mix, Playwright HTML/Three.js rendering, optical illusion generation, and unified MP4 encoding + visual QA.
-- `skills/redz-animation-kit/references/`: 24 specialist playbooks covering Remotion, HyperFrames, Coded 3D Dioramas, mg-styles-15, Anidoodle-32, Papercraft, Anti-AI-Slop design craft, Buat-Video-AI, Anime Sakuga, Manim, Excalidraw, Lottie, and ComfyUI/Real-ESRGAN/rembg.
+## Main tools
 
-## Data
+- `redz_list_styles` — lists the 18 visual styles.
+- `redz_read_guide` — reads a style or production guide.
+- `redz_create_production_brief` — packages the original prompt and production settings.
+- `redz_create_storyboard` — provides a timing framework for the AI director.
+- `redz_validate_scene` — checks the HTML animation contract.
+- `redz_render_mp4` — uploads the scene and dispatches the MP4 renderer.
 
-Everything runs locally on your computer. The kit sends nothing to third-party SaaS video APIs or ElevenLabs. Initial project setup installs required local packages (such as `three` and `puppeteer` for Node routes, or `edge-tts`/`playwright`/`opencv-python` for Python routes). Some styles can optionally fetch public-domain images, open map data (OpenStreetMap / AWS Terrarium), or free 3D models when a scene requests them. Third-party attributions are listed in `THIRD-PARTY-NOTICES.txt`.
+## Animation contract
+
+Every rendered HTML scene must define:
+
+```js
+window.FILM = {
+  w: 1080,
+  h: 1920,
+  fps: 30,
+  duration: 30
+};
+
+window.renderAt = function (t) {
+  // Render the complete scene at absolute time t.
+};
+```
+
+The same timestamp must always produce the same frame.
+
+## Hosted rendering
+
+The hosted renderer uses:
+
+- Playwright Chromium
+- Three.js or Canvas scenes authored by the AI
+- FFmpeg
+- H.264 MP4
+- yuv420p pixel format
+
+An optional WAV, MP3 or M4A audio file can be supplied to the render tool.
+
+## Requirements
+
+- Node.js 20+
+- Vercel deployment
+- GitHub token with repository Contents write and Actions workflow permissions
+- GitHub Actions enabled for the repository
+
+Set `GITHUB_TOKEN` in the Vercel production environment.
+
+## Result
+
+GitHub Actions uploads an artifact named `redz-final-mp4` after a successful render.
+
+The artifact is available from the corresponding workflow run.

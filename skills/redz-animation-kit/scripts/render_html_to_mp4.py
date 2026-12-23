@@ -1,105 +1,224 @@
 #!/usr/bin/env python3
 """
-Redz Animation Kit v4.0 - Deterministic HTML/Canvas/Three.js/Lottie -> MP4 Renderer.
-Supports `window.renderAt(t)` (Boris contract), `window.renderOut(t)`, or `window.R(t)`.
-Auto-reads `window.FILM` ({ w, h, fps, duration }) when flags are omitted.
+Redz deterministic HTML animation renderer.
 
-Example:
-  python3 scripts/render_html_to_mp4.py index.html out/raw.mp4 --duration 15 --fps 30 --width 540 --height 960 --scale 2 --audio audio/mix.wav
-  python3 scripts/render_html_to_mp4.py ps1_scene.html out/raw.mp4 --nearest --out-size 1080x1920
+Contract:
+  window.FILM = {w, h, fps, duration}
+  window.renderAt(t)
+
+HTML is served over localhost so Three.js ES modules and other HTTP resources
+can load without file:// module CORS restrictions.
 """
+
 import argparse
-import os
+import math
 import shutil
 import subprocess
 import sys
 import tempfile
+import threading
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 
 
-def main() -> None:
-    ap = argparse.ArgumentParser(description="Render deterministic HTML/Three.js/Canvas page to MP4.")
-    ap.add_argument("html", help="Path to HTML entry file")
-    ap.add_argument("out", help="Output MP4 path")
-    ap.add_argument("--duration", type=float, default=None, help="Total duration in seconds (defaults to window.FILM.duration)")
-    ap.add_argument("--fps", type=int, default=None, help="Frame rate (defaults to window.FILM.fps or 30)")
-    ap.add_argument("--width", type=int, default=None, help="Viewport width (defaults to window.FILM.w or 540)")
-    ap.add_argument("--height", type=int, default=None, help="Viewport height (defaults to window.FILM.h or 960)")
-    ap.add_argument("--scale", type=float, default=2.0, help="Device scale factor (default: 2 for crisp supersampling)")
-    ap.add_argument("--nearest", action="store_true", help="Use nearest-neighbor upscale (for Pixel Art / MS Paint / PS1 styles)")
-    ap.add_argument("--out-size", default=None, help="Optional final output WxH (e.g. 1920x1080 or 1080x1920)")
-    ap.add_argument("--audio", help="Optional audio WAV/MP3 path")
-    ap.add_argument("--crf", default="18", help="x264 CRF quality (default: 18)")
-    a = ap.parse_args()
+class QuietHandler(SimpleHTTPRequestHandler):
+    def log_message(self, fmt, *args):
+        pass
+
+
+def run():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("html")
+    parser.add_argument("out")
+    parser.add_argument("--duration", type=float)
+    parser.add_argument("--fps", type=int)
+    parser.add_argument("--width", type=int)
+    parser.add_argument("--height", type=int)
+    parser.add_argument("--scale", type=float, default=1.0)
+    parser.add_argument("--audio")
+    parser.add_argument("--crf", default="18")
+    args = parser.parse_args()
 
     if not shutil.which("ffmpeg"):
-        sys.exit("[render_html] ffmpeg not found on PATH.")
+        sys.exit("FFmpeg tidak ditemukan.")
+
     try:
         from playwright.sync_api import sync_playwright
     except ImportError:
-        sys.exit("[render_html] playwright not installed. Run: pip install playwright && playwright install chromium")
+        sys.exit("Playwright belum terpasang.")
 
-    tmp = tempfile.mkdtemp(prefix="redz_frames_")
-    with sync_playwright() as p:
-        browser = p.chromium.launch()
-        init_w = a.width or 540
-        init_h = a.height or 960
-        page = browser.new_page(viewport={"width": init_w, "height": init_h}, device_scale_factor=a.scale)
-        page.on("pageerror", lambda err: print(f"[render_html][PAGEERROR] {err}", file=sys.stderr))
-        page.goto("file://" + os.path.abspath(a.html), wait_until="networkidle")
-        page.wait_for_timeout(300)
+    root = Path(__file__).resolve().parents[3]
+    html_file = Path(args.html).resolve()
 
-        film = page.evaluate("window.FILM || null") or {}
-        width = a.width or int(film.get("w", 540))
-        height = a.height or int(film.get("h", 960))
-        fps = a.fps or int(film.get("fps", 30))
-        duration = a.duration if a.duration is not None else float(film.get("duration", 0))
-        if duration <= 0:
-            browser.close()
-            shutil.rmtree(tmp, ignore_errors=True)
-            sys.exit("[render_html] --duration is required (or expose window.FILM.duration > 0).")
+    try:
+        relative_html = html_file.relative_to(root)
+    except ValueError:
+        sys.exit("HTML harus berada di dalam direktori repository.")
 
-        if width != init_w or height != init_h:
+    if not html_file.is_file():
+        sys.exit(f"HTML tidak ditemukan: {html_file}")
+
+    audio_file = None
+    if args.audio:
+        audio_file = Path(args.audio).resolve()
+        try:
+            audio_file.relative_to(root)
+        except ValueError:
+            sys.exit("Audio harus berada di dalam direktori repository.")
+        if not audio_file.is_file():
+            sys.exit("File audio tidak ditemukan.")
+
+    if args.fps and args.fps not in (24, 25, 30, 60):
+        sys.exit("FPS harus 24, 25, 30 atau 60.")
+
+    server = ThreadingHTTPServer(
+        ("127.0.0.1", 0),
+        partial(QuietHandler, directory=str(root))
+    )
+    server_thread = threading.Thread(target=server.serve_forever, daemon=True)
+    server_thread.start()
+
+    port = server.server_address[1]
+    page_url = f"http://127.0.0.1:{port}/{relative_html.as_posix()}"
+    temp_dir = Path(tempfile.mkdtemp(prefix="redz_frames_"))
+    browser = None
+
+    try:
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch()
+            page = browser.new_page(
+                viewport={
+                    "width": args.width or 540,
+                    "height": args.height or 960
+                },
+                device_scale_factor=args.scale
+            )
+
+            page.on(
+                "pageerror",
+                lambda error: print(f"[PAGE ERROR] {error}", file=sys.stderr)
+            )
+
+            response = page.goto(
+                page_url,
+                wait_until="networkidle",
+                timeout=120000
+            )
+
+            if response and response.status >= 400:
+                sys.exit(f"HTML gagal dimuat: HTTP {response.status}")
+
+            page.wait_for_function(
+                "() => typeof window.renderAt === 'function'",
+                timeout=120000
+            )
+
+            page.evaluate("() => document.fonts.ready")
+
+            film = page.evaluate("() => window.FILM || null") or {}
+
+            width = args.width or int(film.get("w", 540))
+            height = args.height or int(film.get("h", 960))
+            fps = args.fps or int(film.get("fps", 30))
+            duration = (
+                args.duration
+                if args.duration is not None
+                else float(film.get("duration", 0))
+            )
+
+            if width < 64 or height < 64:
+                sys.exit("Ukuran scene terlalu kecil.")
+            if duration < 1 or duration > 180:
+                sys.exit("Durasi scene harus 1–180 detik.")
+            if fps not in (24, 25, 30, 60):
+                sys.exit("FPS tidak valid.")
+
             page.set_viewport_size({"width": width, "height": height})
-            page.wait_for_timeout(150)
 
-        fn_name = page.evaluate(
-            "typeof window.renderAt === 'function' ? 'renderAt' : "
-            "(typeof window.renderOut === 'function' ? 'renderOut' : "
-            "(typeof window.R === 'function' ? 'R' : null))"
-        )
-        if not fn_name:
+            page.evaluate(
+                """({w, h}) => {
+                    if (typeof window.resizeScene === "function") {
+                      window.resizeScene(w, h);
+                    }
+                }""",
+                {"w": width, "h": height}
+            )
+
+            total_frames = math.ceil(duration * fps)
+
+            print(
+                f"[REDZ] Rendering {total_frames} frames "
+                f"({width}x{height}, {fps}fps, {duration}s)"
+            )
+
+            for frame in range(total_frames):
+                time_value = frame / fps
+
+                page.evaluate(
+                    """async (t) => {
+                        await window.renderAt(t);
+                    }""",
+                    time_value
+                )
+
+                page.screenshot(
+                    path=str(temp_dir / f"f{frame:06d}.jpg"),
+                    type="jpeg",
+                    quality=94
+                )
+
+                if frame % max(1, fps * 2) == 0:
+                    print(f"[REDZ] Frame {frame}/{total_frames}")
+
             browser.close()
-            shutil.rmtree(tmp, ignore_errors=True)
-            sys.exit("[render_html] None of window.renderAt(t), window.renderOut(t), or window.R(t) was found.")
+            browser = None
 
-        total_frames = int(round(duration * fps))
-        for f in range(total_frames):
-            page.evaluate(f"(T) => window.{fn_name}(T)", f / fps)
-            page.screenshot(path=f"{tmp}/f{f:05d}.jpg", type="jpeg", quality=93)
-        browser.close()
+        output = Path(args.out).resolve()
+        output.parent.mkdir(parents=True, exist_ok=True)
 
-    if a.out_size:
-        ow, oh = a.out_size.lower().split("x")
-        flags = ":flags=neighbor" if a.nearest else ""
-        vf = f"scale={ow}:{oh}:in_range=full:out_range=limited{flags},format=yuv420p"
-    else:
-        vf = "scale=trunc(iw/2)*2:trunc(ih/2)*2:in_range=full:out_range=limited,format=yuv420p"
+        command = [
+            "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
+            "-framerate", str(fps),
+            "-i", str(temp_dir / "f%06d.jpg")
+        ]
 
-    cmd = ["ffmpeg", "-y", "-loglevel", "error", "-framerate", str(fps), "-i", f"{tmp}/f%05d.jpg"]
-    if a.audio:
-        cmd += ["-i", a.audio]
-    cmd += [
-        "-t", str(duration),
-        "-vf", vf,
-        "-c:v", "libx264", "-preset", "medium", "-crf", str(a.crf), "-pix_fmt", "yuv420p",
-    ]
-    if a.audio:
-        cmd += ["-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2"]
-    cmd += ["-movflags", "+faststart", a.out]
-    subprocess.check_call(cmd)
-    shutil.rmtree(tmp, ignore_errors=True)
-    print(f"[render_html] Ready ({width}x{height}@{fps}fps, {duration}s via {fn_name}): {os.path.abspath(a.out)}")
+        if audio_file:
+            command += ["-i", str(audio_file)]
+
+        command += [
+            "-t", str(duration),
+            "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p",
+            "-c:v", "libx264",
+            "-preset", "medium",
+            "-crf", str(args.crf),
+            "-pix_fmt", "yuv420p"
+        ]
+
+        if audio_file:
+            command += [
+                "-c:a", "aac",
+                "-b:a", "192k",
+                "-ar", "48000",
+                "-ac", "2",
+                "-shortest"
+            ]
+        else:
+            command += ["-an"]
+
+        command += ["-movflags", "+faststart", str(output)]
+
+        subprocess.run(command, check=True)
+
+        print(f"[REDZ] MP4 READY: {output}")
+
+    finally:
+        if browser:
+            browser.close()
+        server.shutdown()
+        server.server_close()
+        shutil.rmtree(temp_dir, ignore_errors=True)
 
 
 if __name__ == "__main__":
-    main()
+    run()

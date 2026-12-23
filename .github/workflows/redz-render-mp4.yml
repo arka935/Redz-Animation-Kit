@@ -4,17 +4,25 @@ on:
   workflow_dispatch:
     inputs:
       html_path:
-        description: HTML entry file
+        description: HTML animation scene
         required: true
         default: renders/index.html
+        type: string
       duration:
-        description: Duration in seconds
+        description: Video duration in seconds
         required: true
         default: "10"
+        type: string
       fps:
-        description: FPS
+        description: Frame rate
         required: true
         default: "30"
+        type: string
+      audio_path:
+        description: Optional audio file path inside the repository
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: read
@@ -23,35 +31,90 @@ jobs:
   render:
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
 
-      - uses: actions/setup-python@v5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
         with:
           python-version: "3.11"
 
-      - name: Install dependencies
+      - name: Install rendering dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y ffmpeg
+          python -m pip install --upgrade pip
           pip install playwright
           playwright install --with-deps chromium
 
+      - name: Validate input paths
+        env:
+          HTML_PATH: ${{ inputs.html_path }}
+          AUDIO_PATH: ${{ inputs.audio_path }}
+        run: |
+          python - <<'PY'
+          import os
+          from pathlib import Path
+
+          root = Path.cwd().resolve()
+
+          for key in ("HTML_PATH", "AUDIO_PATH"):
+              value = os.environ.get(key, "").strip()
+              if not value:
+                  continue
+              target = (root / value).resolve()
+              if root not in target.parents and target != root:
+                  raise SystemExit(f"Invalid path: {value}")
+              if not target.is_file():
+                  raise SystemExit(f"File not found: {value}")
+
+          print("Input paths are valid.")
+          PY
+
       - name: Render MP4
         env:
-          HTML_PATH: ${{ github.event.inputs.html_path || 'renders/index.html' }}
-          DURATION: ${{ github.event.inputs.duration || '10' }}
-          FPS: ${{ github.event.inputs.fps || '30' }}
+          HTML_PATH: ${{ inputs.html_path }}
+          DURATION: ${{ inputs.duration }}
+          FPS: ${{ inputs.fps }}
+          AUDIO_PATH: ${{ inputs.audio_path }}
         run: |
           mkdir -p out
-          python skills/redz-animation-kit/scripts/render_html_to_mp4.py \
-            "$HTML_PATH" out/redz-final.mp4 \
-            --duration "$DURATION" \
-            --fps "$FPS" --scale 1
-          python skills/redz-animation-kit/scripts/verify_mp4.py out/redz-final.mp4
 
-      - uses: actions/upload-artifact@v4
+          if [ -n "$AUDIO_PATH" ]; then
+            python skills/redz-animation-kit/scripts/render_html_to_mp4.py \
+              "$HTML_PATH" out/redz-final.mp4 \
+              --duration "$DURATION" \
+              --fps "$FPS" \
+              --scale 1 \
+              --audio "$AUDIO_PATH"
+          else
+            python skills/redz-animation-kit/scripts/render_html_to_mp4.py \
+              "$HTML_PATH" out/redz-final.mp4 \
+              --duration "$DURATION" \
+              --fps "$FPS" \
+              --scale 1
+          fi
+
+      - name: Verify MP4
+        run: |
+          python skills/redz-animation-kit/scripts/verify_mp4.py \
+            out/redz-final.mp4 \
+            --min-duration 1
+
+      - name: Upload final MP4
+        uses: actions/upload-artifact@v4
         with:
           name: redz-final-mp4
           path: out/redz-final.mp4
+          retention-days: 7
+
+      - name: Upload QA contact sheet
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: redz-render-qa
+          path: out/redz-final_qa_sheet.png
+          if-no-files-found: ignore
           retention-days: 7

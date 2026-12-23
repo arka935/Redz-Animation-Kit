@@ -1,100 +1,167 @@
 ---
 name: redz-animation-kit
-description: All-in-one single-menu programmatic animation and zero-ElevenLabs AI audio studio (/redz-animation-kit). Modular drop-in plugin for all AI agents covering 18 dedicated style guides (Boris S01-S15 dual-engine Three.js/Blender, S16 Blocky Armor and Liquids Shorts in Three.js/Blender, S17 Motion Optical Illusion, S18 3D Cutaway Animation), Astra 5-phase reference-to-code gated workflow, 2 bonus editing kits (talking-head recut, intro edit), 68+ numbered prompt cards, Node.js headless tools (tools/), Python CLI + zero-ElevenLabs AI audio tools (scripts/), and 24 additional animation/design playbooks (coded 3D diorama, mg-styles-15, anidoodle-32, papercraft, anti-AI-slop, buat-video-ai, Remotion, HyperFrames, anime sakuga, Manim, Excalidraw, Lottie, ComfyUI/Real-ESRGAN/rembg). Asks clarifying questions when unclear and always outputs one verified MP4.
+description: AI-directed animation production system. The AI interprets any free-form user prompt, designs the complete story, characters, environments, props, actions, camera and animation, authors the complete HTML scene, then uses Redz MCP to validate and render a real MP4.
 ---
-# Redz Animation Kit (`/redz-animation-kit`)
 
-One single command, `/redz-animation-kit`, that turns a short brief into a finished, verified `.mp4` animation across **all AI agents** (Claude, Gemini, Cursor, Codex, Antigravity) with **dual-engine Three.js / Blender MCP** support and **built-in zero-ElevenLabs AI audio**.
+# Redz Animation Kit — AI Director + Render Engine
 
-## Step 1: Smart Intake (Ask Only If Unclear)
+## Core architecture
 
-Check whether these 4 essentials are already in the user's message:
+The AI model using this skill is the creative brain and animation director.
 
-1. **Topic / Story / Goal**: What is the video about?
-2. **Visual Style**: Pick from `styles/` (S01-S17) or `references/` (24+ playbooks).
-3. **Format & Length**: `9:16` vertical (Shorts/Reels/TikTok), `16:9` landscape (YouTube), or `1:1`; rough duration.
-4. **Audio Mode**: Built-in local AI voiceover (ID/EN/JP, zero ElevenLabs) + SFX, SFX-only, user audio, or silent.
+Redz MCP is the production and rendering engine.
 
-**Decision Rule**:
+The AI must understand the user's original prompt and create the actual animation. Redz must not pretend that keyword matching, fixed templates, or generic placeholder characters are semantic AI generation.
 
-- If key details are missing or ambiguous, ask **1 to 3 short, friendly clarifying questions** with quick numbered choices, then wait.
-- If the request is already clear (or the user says "bebas / langsung gas"), pick smart defaults (`9:16`, `30fps`, `15-30s`, Route A Three.js, built-in AI audio) and start immediately.
+**Never ask the user to fill out a character form. Never require separate fields for character color, species, clothes, weapons, wings, hair, props, or other attributes.**
 
-## Step 2: Pick Engine Route & Check Environment
+A short prompt is enough. A long prompt must be preserved and followed in full.
 
-Run once per session:
+## 1. Understand the user's prompt
 
-```bash
-python3 scripts/doctor.py
+Treat the entire original prompt as the source of truth.
+
+Infer all details that are not explicitly specified:
+
+- Character identity, appearance, proportions, clothing, materials, colors and distinguishing features.
+- Character count and relationships.
+- Location, architecture, background, props, lighting, atmosphere and time of day.
+- Story structure, actions, expressions, body language and emotional progression.
+- Camera framing, camera movement, transitions, pacing and visual effects.
+- Sound effects, ambience, dialogue and music when an audio track is available.
+
+Do not replace the user's characters with Mimo, Raka, a fox, a dog, a pig, a robot, or any other preset unless the user explicitly asks for that character.
+
+Do not omit details just because the prompt is long. Preserve names, visual descriptions, dialogue, action order, story events and ending.
+
+For a short prompt, expand it into a coherent production-ready story without changing its intent.
+
+Do not ask questions merely because the user did not specify character colors, clothing, species, camera angles, background details or other creative choices. Choose suitable details yourself.
+
+Ask only when an essential ambiguity makes the requested output impossible or when two explicit instructions directly contradict each other.
+
+## 2. Set sensible production defaults
+
+Use explicit user settings whenever provided.
+
+Otherwise:
+
+- Aspect ratio: 9:16.
+- FPS: 30.
+- Duration: 30 seconds, unless the prompt clearly implies another duration.
+- Visual style: choose the best match from S01–S18 or a suitable specialist guide.
+- Rendering: hosted Redz MP4 pipeline.
+- Audio: include an audio track only when one is available and supplied to the renderer. Never claim that silent output contains generated narration or music.
+
+A duration stated by the user always overrides the default.
+
+## 3. Act as the director
+
+Before writing code, internally construct:
+
+1. A concise interpretation of the original story.
+2. A complete character and object design specification.
+3. A scene-by-scene storyboard with timing.
+4. Character continuity rules.
+5. Camera and lighting plans.
+6. Animation actions and transitions.
+7. A final visual quality checklist.
+
+The storyboard must depict the user's actual story. Do not fill shots with generic placeholder beats unrelated to the prompt.
+
+Every character must retain consistent appearance across all scenes. Every important action must be visible. Use readable composition and deliberate camera framing.
+
+## 4. Create the actual animation scene
+
+Author a complete, self-contained HTML document.
+
+The HTML must include:
+
+- A complete document structure.
+- The scene, environment, characters, props and lighting.
+- All animation and camera logic.
+- The chosen aspect ratio and output dimensions.
+- A deterministic timeline.
+- `window.FILM`.
+- `window.renderAt(t)`.
+
+Required contract:
+
+```js
+window.FILM = {
+  w: 1080,
+  h: 1920,
+  fps: 30,
+  duration: 30
+};
+
+window.renderAt = function (t) {
+  // Set every animated property from absolute time t.
+  // Update characters, props, camera, lighting and scene transitions.
+  // Render exactly one frame.
+};
 ```
 
-- **Route A (Default / Zero-Install)**: Plain `three.js` / 2D Canvas headless browser rendering via Node (`tools/render.mjs` + `tools/preview.mjs`) OR Python (`scripts/render_html_to_mp4.py`). Works without Blender.
-- **Route B (Blender MCP / Headless `bpy`)**: Use when Blender is installed and the user wants EEVEE/Cycles, Mantaflow liquids, or rigid-body physics (`tools/blender-engine.mjs` or `guides/shared-toolkit.md` section K2).
-- **Other Engines**: Remotion, HyperFrames, Manim, Motion Canvas, Lottie, p5.js, or Python OpenCV (`scripts/make_illusion.py`).
+`renderAt(t)` must be deterministic: calling it twice with the same t must produce the same frame.
 
-## Step 3: Lazy-Load Only What This Job Needs
+Do not depend on elapsed wall-clock time, uncontrolled requestAnimationFrame loops, or random values generated on every frame.
 
-Never load every folder at once. Read ONLY the matching files for the active task:
+Use time-based keyframes, interpolation, easing and explicit scene states. Reset all relevant transforms and visibility on each call so that rendering frames out of sequence still works.
 
-### Core Guides (`guides/`)
+For Three.js, initialize the renderer and scene once, then update the scene from `renderAt(t)`.
 
-- `guides/production-line.md`: 9-step pipeline (L1 Brief -> L6 1-frame test -> L9 Report).
-- `guides/shared-toolkit.md`: Three.js harness (`window.FILM` + `window.renderAt`), Blender MCP rules, captions, SFX, mix.
-- `guides/engines-guide.md`: Shipped page engines & Blender cartoon engine guide.
-- `guides/ground-rules.md`: Non-negotiables and lessons paid for.
-- `guides/B1-talking-head-recut.md`: Waveform-envelope silence recut, 20ms crossfades, click scan, lipsync gate.
-- `guides/B2-intro-edit.md`: High-retention intro edits (dark glass cards, `snapOut` easing, 1.05-1.09x punch zooms).
-- `guides/reference-to-code-workflow.md`: Astra 5-phase gated workflow for turning reference video clips into original code-generated animations (Analyze -> Motion Test -> Review Loop -> Full Video -> Reusable Engine).
+External libraries may be used when necessary, but prefer stable dependencies and avoid slow external 3D font loading unless the design genuinely needs it.
 
-### Dedicated Style Guides (`styles/` - Dual-Engine Three.js & Blender)
+The output must contain the real scene described by the prompt, not just a title card, logo, generic mascot or static placeholder.
 
-| ID | Style | File |
-| :--- | :--- | :--- |
-| **S01** | Pixel art explainer (Hi-Bit, Bayer 4x4, nearest upscale) | `styles/S01-pixel-art-explainer.md` |
-| **S02** | Newspaper collage (broadsheet panels, whip-pans, halftone) | `styles/S02-newspaper-collage.md` |
-| **S03** | Flat explainer (2D cut-shading, Inter 800) | `styles/S03-flat-explainer.md` |
-| **S04** | MS Paint stick figures (`960x540` x2 nearest) | `styles/S04-ms-paint-stick-figures.md` |
-| **S05** | 3D reconstruction (clay tabletop & dark investigation) | `styles/S05-3d-reconstruction.md` |
-| **S06** | Low poly shorts (soft retro vertical) | `styles/S06-low-poly-shorts.md` |
-| **S07** | 3D cartoon shorts (Three.js toon + ink) | `styles/S07-3d-cartoon-shorts-threejs.md` |
-| **S08** | 3D cartoon shorts (Blender EEVEE) | `styles/S08-3d-cartoon-shorts-blender.md` |
-| **S09** | Stick stories ("What if you..." 2.0:1 silhouettes) | `styles/S09-stick-stories.md` |
-| **S10** | Editorial paper collage (desk boards, pushpins, red string) | `styles/S10-editorial-paper-collage.md` |
-| **S11** | PS1-style low-poly film (`16:9`, vertex snap, affine UV) | `styles/S11-ps1-low-poly-film.md` |
-| **S12** | PS1-style vertical shorts (`9:16`) | `styles/S12-ps1-vertical-shorts.md` |
-| **S13** | Hand-drawn ink and watercolour (10fps boil on 3s) | `styles/S13-hand-drawn-ink-watercolour.md` |
-| **S14** | Editorial mind reel (monochrome kinetic print) | `styles/S14-editorial-mind-reel.md` |
-| **S15** | Roblox-style story shorts (6-part block avatars) | `styles/S15-roblox-story-shorts.md` |
-| **S16** | Blocky Armor Test & Liquids Test Shorts (Three.js + Blender) | `styles/S16-blocky-armor-liquid-shorts.md` |
-| **S17** | Motion-defined optical illusion ("Pause and it disappears") | `styles/S17-motion-optical-illusion.md` |
-| **S18** | 3D cutaway animation (layer-by-layer reveal, continuous camera, Three.js + Blender) | `styles/S18-3d-cutaway.md` |
+## 5. Validate and render
 
-### Prompt Libraries (`prompts/`)
+Use this pipeline:
 
-- `prompts/boris-prompt-index.md`: 68 numbered shot-card prompts (`P01`-`P68`).
-- `prompts/blocky-armor-liquid-prompts.md`: Full Armor Test & Liquids Test viral Short prompts.
-- `prompts/optical-illusion-prompts.md`: Full motion-defined optical illusion prompts.
-- `prompts/astra-universal-prompts.md`: Astra 5-step universal reference-to-code prompts + Under the Street 3D cutaway case study.
+1. Write the complete HTML scene.
+2. Call `redz_validate_scene` with the complete HTML.
+3. Fix all validation errors.
+4. Call `redz_render_mp4` with the complete HTML, duration and FPS.
+5. If an audio file is available as base64, pass `audio_base64` and its `audio_format`.
+6. Report the workflow URL returned by the tool.
+7. Do not claim that the MP4 is finished until the GitHub Actions run has completed successfully.
 
-### Additional Specialist Playbooks (`references/`)
+The render tool accepts:
+- HTML: up to 800,000 characters.
+- Duration: 5–180 seconds.
+- FPS: 24, 25, 30 or 60.
+- Optional audio: WAV, MP3 or M4A, up to 8 MB decoded size.
 
-- **3D & Design**: `coded-3d-diorama-shorts.md`, `papercraft-popup-diorama.md`, `anti-slop-design-craft.md`, `blender-3d-python.md`, `cartoon-3d-shorts.md`
-- **Motion & Art**: `mg-styles-15.md`, `anidoodle-32-styles.md`, `anime-action-sakuga.md`, `code-cartoon-canvas.md`, `reels-explainer-styles.md`, `p5js-creative-coding.md`
-- **Frameworks & Web**: `remotion-motion-graphics.md`, `hyperframes-html-video.md`, `motion-canvas-ts.md`, `excalidraw-whiteboard-motion.md`, `svg-lottie-kinetic.md`, `manim-math-explainer.md`
-- **Production & Post**: `buat-video-ai.md`, `ai-audio-studio.md`, `storyboard-director.md`, `vocaloid-lyric-mv.md`, `viral-video-remixer.md`, `comfyui-realesrgan-rembg-pipeline.md`
+The hosted pipeline uses Playwright and FFmpeg. The resulting MP4 is H.264 with yuv420p.
 
-## Step 4: Built-In Audio & Toolchains (`tools/` + `scripts/`)
+## 6. Character and story quality rules
 
-- **Node.js Toolkit (`tools/`)**: `new.mjs` (scaffold), `preview.mjs` (1-frame proof), `render.mjs` (headless Puppeteer render), `captions.mjs`, `mix.mjs`, `engine.mjs`, `blender-engine.mjs`, plus `tools/starter/`.
-- **Python Toolkit (`scripts/`)**: `gen_voice.py` (zero-ElevenLabs AI voiceover + SRT/word timings), `sfx.py` (procedural SFX), `mix_audio.py` (auto-ducking), `render_html_to_mp4.py` (Playwright renderer supporting `window.renderAt`/`renderOut`/`R`), `make_illusion.py` (optical illusion with `<3%` parity check).
+- Build the characters described by the user, not a default mascot.
+- Give each character a recognizable silhouette and consistent design.
+- Use facial expressions and body language that match the scene.
+- Animate actual actions: walking, running, turning, looking, reaching, holding, speaking, reacting and interacting.
+- Props must remain attached to the correct hands or locations.
+- Characters must not teleport, slide unnaturally or change appearance between shots.
+- Use appropriate anticipation, follow-through, easing and contact.
+- Avoid empty scenes, excessive close-ups, clipped heads and unreadable text.
+- Keep important story details visible.
+- Make scene transitions intentional.
+- Do not invent unrelated characters or subplots.
 
-## Step 5: Mandatory Unified MP4 Output & Visual QA Gate
+## 7. Honest delivery
 
-No matter which engine or tool generated the raw clip, ALWAYS normalize and verify before delivering:
+A successful tool call means a render job was submitted, not that the MP4 is already finished.
 
-```bash
-python3 scripts/to_mp4.py <raw_output> --audio audio/mix.wav -o out/final.mp4 --preset 9:16 --fps 30
-python3 scripts/verify_mp4.py out/final.mp4 --size 1080x1920
-```
+Only report a completed MP4 after the workflow has succeeded and the artifact is available.
 
-Inspect `out/final_qa_sheet.png` visually (verify zero clipping, off-frame subjects, or dead frames). Fix any issues and re-run until `status == "PASS"`, then deliver `out/final.mp4`.
+If rendering fails, report the actual error and fix the scene or pipeline. Never fabricate a download link.
+
+## 8. Final principle
+
+The user describes what they want in natural language.
+
+The AI understands it, designs it, and writes the complete animation.
+
+Redz validates and renders it.
+
+The user should not have to become a storyboard artist, character designer, technical director or HTML programmer just to request a video.
