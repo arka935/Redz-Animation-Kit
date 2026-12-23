@@ -81,9 +81,9 @@ def main() -> None:
     if a.out_size:
         ow, oh = a.out_size.lower().split("x")
         flags = ":flags=neighbor" if a.nearest else ""
-        vf = f"scale={ow}:{oh}{flags},format=yuv420p"
+        vf = f"scale={ow}:{oh}:in_range=full:out_range=limited{flags},format=yuv420p"
     else:
-        vf = "scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p"
+        vf = "scale=trunc(iw/2)*2:trunc(ih/2)*2:in_range=full:out_range=limited,format=yuv420p"
 
     cmd = ["ffmpeg", "-y", "-loglevel", "error", "-framerate", str(fps), "-i", f"{tmp}/f%05d.jpg"]
     if a.audio:
