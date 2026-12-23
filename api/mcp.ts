@@ -1,6 +1,6 @@
 import { createMcpHandler } from "mcp-handler";
 import { z } from "zod";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 
 const OWNER = "arka935";
 const REPO = "Redz-Animation-Kit";
@@ -743,4 +743,50 @@ const handler = createMcpHandler((server) => {
   );
 });
 
-export default { fetch: handler };
+
+// Private MCP gateway: no anonymous MCP requests or tool discovery.
+async function authenticatedFetch(request: Request): Promise<Response> {
+  const expected = process.env.REDZ_MCP_ACCESS_KEY;
+
+  if (!expected || expected.length < 32) {
+    return new Response("Redz MCP authentication is not configured.", {
+      status: 503,
+      headers: {
+        "Cache-Control": "no-store",
+        "Content-Type": "text/plain; charset=utf-8"
+      }
+    });
+  }
+
+  const authorization = request.headers.get("authorization") || "";
+  const match = authorization.match(/^Bearer\s+(.+)$/i);
+
+  if (!match) {
+    return new Response("Unauthorized.", {
+      status: 401,
+      headers: {
+        "Cache-Control": "no-store",
+        "Content-Type": "text/plain; charset=utf-8",
+        "WWW-Authenticate": 'Bearer realm="Redz MCP"'
+      }
+    });
+  }
+
+  const supplied = createHash("sha256").update(match[1]).digest();
+  const configured = createHash("sha256").update(expected).digest();
+
+  if (!timingSafeEqual(supplied, configured)) {
+    return new Response("Unauthorized.", {
+      status: 401,
+      headers: {
+        "Cache-Control": "no-store",
+        "Content-Type": "text/plain; charset=utf-8",
+        "WWW-Authenticate": 'Bearer realm="Redz MCP"'
+      }
+    });
+  }
+
+  return handler(request);
+}
+
+export default { fetch: authenticatedFetch };

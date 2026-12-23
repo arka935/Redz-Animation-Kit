@@ -212,3 +212,16 @@ This skill is client-neutral. The same Redz remote MCP endpoint is:
 Claude users can connect this endpoint directly using Claude's remote MCP/custom connector feature, then upload and enable this Skill ZIP separately. ChatGPT users can use the same endpoint through their existing MCP connection.
 
 The Skill ZIP does not itself install or authenticate a remote MCP connector. If the client has no Redz MCP connection, provide a portable production package and be honest that hosted MP4 rendering cannot be triggered from that client.
+
+
+## 13. Security and access policy
+
+The hosted Redz MCP endpoint is private. Every MCP request, including initialization and tool discovery, requires an Authorization: Bearer credential configured by the owner.
+
+- Never put REDZ_MCP_ACCESS_KEY, GITHUB_TOKEN, Vercel tokens or other credentials in this Skill, prompts, generated HTML, source files, public repositories or logs.
+- Never ask the user to paste credentials into a chat.
+- The owner must configure the bearer credential using the MCP client's secure authentication/header settings.
+- If a client cannot send the required Authorization header, do not bypass authentication.
+- GitHub credentials are used only by the hosted server to store assets and dispatch or inspect MP4 workflows.
+- Pollinations remains available through its public image endpoint and does not require a Pollinations API key. Do not send private material to it.
+- The Skill is instructions only. It is not an access credential and does not grant access to the private MCP endpoint.

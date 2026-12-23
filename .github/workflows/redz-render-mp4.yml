@@ -6,7 +6,7 @@ on:
       html_path:
         description: HTML animation scene
         required: true
-        default: renders/index.html
+        default: renders/jobs/example.html
         type: string
       duration:
         description: Video duration in seconds
@@ -26,6 +26,10 @@ on:
 
 permissions:
   contents: read
+
+concurrency:
+  group: redz-mp4-render
+  cancel-in-progress: false
 
 jobs:
   render:
@@ -60,15 +64,27 @@ jobs:
 
           root = Path.cwd().resolve()
 
-          for key in ("HTML_PATH", "AUDIO_PATH"):
-              value = os.environ.get(key, "").strip()
+          html_value = os.environ.get("HTML_PATH", "").strip()
+          audio_value = os.environ.get("AUDIO_PATH", "").strip()
+
+          if not html_value.startswith("renders/jobs/") or not html_value.endswith(".html"):
+              raise SystemExit("HTML_PATH must be an HTML file under renders/jobs/")
+
+          if audio_value:
+              if not audio_value.startswith("renders/jobs/"):
+                  raise SystemExit("AUDIO_PATH must be under renders/jobs/")
+              if Path(audio_value).suffix.lower() not in {".wav", ".mp3", ".m4a"}:
+                  raise SystemExit("AUDIO_PATH must be WAV, MP3 or M4A")
+
+          for value in (html_value, audio_value):
               if not value:
                   continue
-              target = (root / value).resolve()
-              if root not in target.parents and target != root:
-                  raise SystemExit(f"Invalid path: {value}")
-              if not target.is_file():
-                  raise SystemExit(f"File not found: {value}")
+              relative = Path(value)
+              if relative.is_absolute() or ".." in relative.parts:
+                  raise SystemExit("Invalid relative input path")
+              target = (root / relative).resolve()
+              if root not in target.parents or not target.is_file():
+                  raise SystemExit("Input file is missing or outside the repository")
 
           print("Input paths are valid.")
           PY
@@ -80,6 +96,16 @@ jobs:
           FPS: ${{ inputs.fps }}
           AUDIO_PATH: ${{ inputs.audio_path }}
         run: |
+          case "$DURATION" in
+            ''|*[!0-9]*) echo "Invalid duration"; exit 1 ;;
+          esac
+          if [ "$DURATION" -lt 5 ] || [ "$DURATION" -gt 180 ]; then
+            echo "Duration must be 5-180 seconds"; exit 1
+          fi
+          case "$FPS" in
+            24|25|30|60) ;;
+            *) echo "FPS must be 24, 25, 30 or 60"; exit 1 ;;
+          esac
           mkdir -p out
 
           if [ -n "$AUDIO_PATH" ]; then
