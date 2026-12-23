@@ -1,6 +1,6 @@
 import { createMcpHandler } from "mcp-handler";
 import { z } from "zod";
-import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
+import { createPublicKey, randomUUID, verify } from "node:crypto";
 
 const OWNER = "arka935";
 const REPO = "Redz-Animation-Kit";
@@ -744,38 +744,82 @@ const handler = createMcpHandler((server) => {
 });
 
 
-// Private MCP gateway: no anonymous MCP requests or tool discovery.
+// Auth0 JWT RS256 gateway: protect every MCP request, including discovery.
+let jwksCache: { keys: any[]; expires: number } | null = null;
+
+async function getAuth0Keys(force = false): Promise<any[]> {
+  const issuer = process.env.AUTH0_ISSUER?.trim();
+  if (!issuer || !/^https:\/\/[^/]+\/$/.test(issuer)) {
+    throw new Error("AUTH0_ISSUER is missing or invalid.");
+  }
+
+  if (!force && jwksCache && jwksCache.expires > Date.now()) {
+    return jwksCache.keys;
+  }
+
+  const response = await fetch(`${issuer}.well-known/jwks.json`, {
+    signal: AbortSignal.timeout(10000),
+    headers: { Accept: "application/json" }
+  });
+
+  if (!response.ok) throw new Error(`Auth0 JWKS HTTP ${response.status}`);
+
+  const data = await response.json() as { keys?: any[] };
+  if (!Array.isArray(data.keys)) throw new Error("Invalid Auth0 JWKS.");
+
+  jwksCache = { keys: data.keys, expires: Date.now() + 10 * 60 * 1000 };
+  return data.keys;
+}
+
+async function verifyAuth0Token(token: string): Promise<boolean> {
+  try {
+    const issuer = process.env.AUTH0_ISSUER?.trim();
+    const audience = process.env.AUTH0_AUDIENCE?.trim();
+    if (!issuer || !audience || token.length > 20000) return false;
+
+    const parts = token.split(".");
+    if (parts.length !== 3) return false;
+
+    const header = JSON.parse(Buffer.from(parts[0], "base64url").toString("utf8"));
+    const payload = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8"));
+
+    if (header.alg !== "RS256" || typeof header.kid !== "string") return false;
+
+    const now = Math.floor(Date.now() / 1000);
+    if (
+      payload.iss !== issuer ||
+      !(payload.aud === audience || (Array.isArray(payload.aud) && payload.aud.includes(audience))) ||
+      typeof payload.exp !== "number" ||
+      payload.exp <= now ||
+      (typeof payload.nbf === "number" && payload.nbf > now)
+    ) return false;
+
+    let keys = await getAuth0Keys();
+    let jwk = keys.find((key: any) => key.kid === header.kid && key.kty === "RSA");
+
+    if (!jwk) {
+      keys = await getAuth0Keys(true);
+      jwk = keys.find((key: any) => key.kid === header.kid && key.kty === "RSA");
+    }
+    if (!jwk) return false;
+
+    const publicKey = createPublicKey({ key: jwk, format: "jwk" });
+    return verify(
+      "RSA-SHA256",
+      Buffer.from(`${parts[0]}.${parts[1]}`),
+      publicKey,
+      Buffer.from(parts[2], "base64url")
+    );
+  } catch {
+    return false;
+  }
+}
+
 async function authenticatedFetch(request: Request): Promise<Response> {
-  const expected = process.env.REDZ_MCP_ACCESS_KEY;
-
-  if (!expected || expected.length < 32) {
-    return new Response("Redz MCP authentication is not configured.", {
-      status: 503,
-      headers: {
-        "Cache-Control": "no-store",
-        "Content-Type": "text/plain; charset=utf-8"
-      }
-    });
-  }
-
   const authorization = request.headers.get("authorization") || "";
-  const match = authorization.match(/^Bearer\s+(.+)$/i);
+  const match = authorization.match(/^Bearer\s+(\S+)$/i);
 
-  if (!match) {
-    return new Response("Unauthorized.", {
-      status: 401,
-      headers: {
-        "Cache-Control": "no-store",
-        "Content-Type": "text/plain; charset=utf-8",
-        "WWW-Authenticate": 'Bearer realm="Redz MCP"'
-      }
-    });
-  }
-
-  const supplied = createHash("sha256").update(match[1]).digest();
-  const configured = createHash("sha256").update(expected).digest();
-
-  if (!timingSafeEqual(supplied, configured)) {
+  if (!match || !(await verifyAuth0Token(match[1]))) {
     return new Response("Unauthorized.", {
       status: 401,
       headers: {
