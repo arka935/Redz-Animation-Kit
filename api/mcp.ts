@@ -139,136 +139,59 @@ const handler = createMcpHandler((server) => {
     })
   );
 
+
   server.registerTool(
     "redz_create_storyboard",
     {
-      description: "Create a story-aware cinematic storyboard with scene-specific actions, emotions, camera directions, audio cues and character continuity.",
+      description: "Turn the complete user prompt into a cinematic storyboard. Follow the actual story, characters, setting, actions and ending. Never insert Mimo, Raka or preset characters unless explicitly requested. Do not require separate character descriptions or attribute fields. Invent only reasonable missing details that fit the original story.",
       inputSchema: z.object({
         topic: z.string().min(3).max(1200),
         style: z.string().default("S07 - 3D cartoon shorts - Three.js"),
         aspect_ratio: z.enum(["9:16", "16:9", "1:1"]).default("9:16"),
         duration: z.number().int().min(5).max(180).default(35),
         fps: z.union([z.literal(24), z.literal(25), z.literal(30), z.literal(60)]).default(30),
-        characters: z.string().max(1200).default("Preserve all character names, visual traits, clothing and proportions described in the story.")
+        characters: z.string().max(1200).default("Preserve all characters and traits from the original story. Do not add preset characters.")
       })
     },
     async ({ topic, style, aspect_ratio, duration, fps, characters }) => {
-      const text = topic.toLowerCase();
-      const mimo = /\bmimo\b/.test(text) ? "Mimo" : "karakter utama";
-      const raka = /\braka\b/.test(text) ? "Raka" : "karakter pendukung";
+      const beats = [
+        "OPENING HOOK",
+        "STORY INTRODUCTION",
+        "INCITING EVENT",
+        "CHARACTER RESPONSE",
+        "STORY DEVELOPMENT",
+        "INTERACTION",
+        "RISING ACTION",
+        "TURNING POINT",
+        "CLIMAX",
+        "RESOLUTION",
+        "EMOTIONAL PAYOFF",
+        "FINAL SHOT"
+      ];
 
-      const school = /sekolah|school|siswa|student|kelas|classroom/.test(text);
-      const bullying = /bully|bullying|dirundung|perundungan|dibully|mengganggu|mengejek/.test(text);
-      const friendship = /teman|friend|persahabatan|membela|melindungi|menolong/.test(text);
+      const count = Math.min(12, Math.max(3, Math.ceil(duration / 5)));
+      const sentences = topic.split(/(?<=[.!?])\s+|\n+/).filter(Boolean);
 
-      let scenes;
-
-      if (school && bullying) {
-        scenes = [
-          {
-            beat: "VISUAL HOOK",
-            action: `${mimo} berdiri sendirian di tengah keramaian sekolah. Beberapa siswa terlihat memperhatikannya dari kejauhan. Bangun rasa penasaran melalui bahasa tubuh dan ekspresi wajah.`,
-            camera: "Slow cinematic push-in dari wide shot menuju medium close-up.",
-            emotion: "Gugup dan merasa asing.",
-            audio: "Suasana sekolah, langkah kaki, musik misterius lembut."
-          },
-          {
-            beat: "NEW STUDENT",
-            action: `${mimo} memasuki lingkungan sekolah sebagai siswa baru. Tampilkan tas, seragam, lingkungan kelas dan aktivitas siswa lain.`,
-            camera: "Wide establishing shot, lalu tracking mengikuti langkah karakter.",
-            emotion: "Antusias tetapi sedikit canggung.",
-            audio: "Ambience halaman sekolah, bel sekolah dan langkah kaki."
-          },
-          {
-            beat: "CONFLICT BEGINS",
-            action: `Saat istirahat, beberapa siswa mulai mengejek dan mengganggu ${mimo}. Perlihatkan jarak antar karakter dan situasi yang membuatnya tidak nyaman.`,
-            camera: `Medium group shot, lalu over-the-shoulder menuju ${mimo}.`,
-            emotion: "Terkejut dan terintimidasi.",
-            audio: "Percakapan latar yang meredup, musik mulai tegang."
-          },
-          {
-            beat: "EMOTIONAL REACTION",
-            action: `${mimo} menundukkan kepala dan memegang barang-barangnya dengan gugup. Fokus pada perubahan ekspresi mata, telinga, bahu dan postur tubuh.`,
-            camera: "Emotional close-up, shallow depth of field.",
-            emotion: "Sedih, takut dan kesepian.",
-            audio: "Ambience sedikit turun, musik emosional lembut."
-          },
-          {
-            beat: "A FRIEND NOTICES",
-            action: `${raka} melihat kejadian tersebut dari kejauhan. Ia berhenti, memperhatikan situasi, kemudian memutuskan untuk mendekat.`,
-            camera: `Rack focus dari ${mimo} menuju ${raka}, dilanjutkan tracking shot.`,
-            emotion: "Peduli dan mulai berani bertindak.",
-            audio: `Langkah kaki ${raka}, musik mulai membangun harapan.`
-          },
-          {
-            beat: "TURNING POINT",
-            action: `${raka} berdiri di samping ${mimo} dan meminta siswa yang mengganggu untuk berhenti. Tampilkan sikap tegas tanpa kekerasan.`,
-            camera: "Low-angle medium shot, kemudian reaction shot para siswa.",
-            emotion: "Tegas, berani dan terkejut.",
-            audio: `Musical accent saat ${raka} datang, dialog harus sinkron dengan gerakan mulut.`
-          },
-          {
-            beat: "PROTECTION AND SUPPORT",
-            action: `Situasi mereda. ${raka} memastikan ${mimo} baik-baik saja, kemudian mengulurkan tangan sebagai tanda persahabatan.`,
-            camera: "Two-shot sejajar mata, gentle dolly-in.",
-            emotion: "Lega, tersentuh dan mulai percaya diri.",
-            audio: "Musik hangat dan ambience sekolah kembali terdengar."
-          },
-          {
-            beat: "NEW FRIENDSHIP",
-            action: `${mimo} dan ${raka} berjalan bersama meninggalkan lokasi. Tampilkan interaksi kecil yang alami untuk menunjukkan awal persahabatan mereka.`,
-            camera: "Smooth follow shot dari belakang, kemudian final frontal composition.",
-            emotion: "Bahagia dan penuh harapan.",
-            audio: "Resolving music, langkah kaki dan clean audio tail."
-          }
-        ];
-      } else {
-        const fragments = topic
-          .split(/[.!?]+/)
-          .map(s => s.trim())
-          .filter(Boolean);
-
-        const stages = [
-          ["HOOK", "Tampilkan momen paling menarik dari cerita.", "Cinematic push-in.", "Impact dan whoosh."],
-          ["INTRODUCTION", "Perkenalkan karakter dan lingkungan.", "Wide establishing shot.", "Location ambience."],
-          ["INCITING EVENT", "Perlihatkan peristiwa yang memulai konflik.", "Medium shot menuju reaction shot.", "Synchronized sound accent."],
-          ["REACTION", "Tampilkan reaksi emosional karakter.", "Expressive close-up.", "Emotional ambience."],
-          ["DEVELOPMENT", "Perlihatkan tindakan atau interaksi berikutnya.", "Tracking shot.", "Movement sounds."],
-          ["TURNING POINT", "Tampilkan keputusan atau perubahan penting.", "Controlled orbit atau low-angle shot.", "Musical lift."],
-          ["PAYOFF", "Perlihatkan konsekuensi dari tindakan karakter.", "Hero shot dan gentle push-in.", "Resolving musical cue."],
-          ["ENDING", "Akhiri cerita dengan gambar yang bermakna.", "Stable final composition.", "Clean audio tail."]
-        ];
-
-        scenes = stages.map((stage, i) => ({
-          beat: stage[0],
-          action: fragments.length
-            ? `${stage[1]} Konteks cerita: ${fragments[Math.min(i, fragments.length - 1)]}.`
-            : stage[1],
-          camera: stage[2],
-          emotion: "Gunakan ekspresi wajah dan bahasa tubuh yang sesuai dengan konteks cerita.",
-          audio: stage[3]
-        }));
-      }
-
-      const count = Math.min(8, Math.max(4, Math.ceil(duration / 4.5)));
-      const base = Math.floor(duration / count);
-      const remainder = duration % count;
-      let time = 0;
-
-      const shots = scenes.slice(0, count).map((scene, i) => {
-        const seconds = base + (i < remainder ? 1 : 0);
-        const start = time;
-        time += seconds;
+      const shots = Array.from({ length: count }, (_, i) => {
+        const beat = beats[Math.round(i * (beats.length - 1) / Math.max(1, count - 1))];
+        const start = Math.floor(i * duration / count);
+        const finish = Math.floor((i + 1) * duration / count);
+        const context = sentences.length
+          ? sentences[Math.min(sentences.length - 1, Math.floor(i * sentences.length / count))]
+          : topic;
 
         return [
-          `SHOT ${String(i + 1).padStart(2, "0")} — ${scene.beat}`,
-          `Time: ${start}s–${time}s (${seconds}s)`,
-          `Action: ${scene.action}`,
-          `Emotion: ${scene.emotion}`,
-          `Camera: ${scene.camera}`,
-          `Audio: ${scene.audio}`,
-          `Continuity: ${characters}`,
-          "Animation: Use smooth eased movement, natural anticipation, follow-through and consistent character proportions."
+          `SHOT ${String(i + 1).padStart(2, "0")} — ${beat}`,
+          `Time: ${start}s–${finish}s`,
+          `Original story context: ${context}`,
+          `Full original user prompt: ${topic}`,
+          `Character continuity: ${characters}`,
+          "Visual design: Infer character appearance, clothing, colors, species, props and environment from the complete prompt. Fill unspecified details creatively without asking the user.",
+          "Action: Show a concrete event that advances the actual story. Avoid unrelated invented subplots.",
+          "Expression: Match facial expressions and body language to the character and situation.",
+          "Camera: Choose cinematic framing and movement appropriate to the action.",
+          "Audio: Use fitting ambience, music, sound effects and relevant dialogue.",
+          "Animation: Smooth movement, anticipation, follow-through and consistent character design."
         ].join("\n");
       });
 
@@ -276,14 +199,15 @@ const handler = createMcpHandler((server) => {
         content: [{
           type: "text",
           text: [
-            "REDZ ANIMATION KIT — STORY-AWARE CINEMATIC STORYBOARD V2",
-            `Topic: ${topic}`,
+            "REDZ — FREE-FORM STORYBOARD",
+            "The complete original prompt is the source of truth. Do not replace it with a preset story.",
+            `Original prompt: ${topic}`,
             `Style: ${style}`,
             `Format: ${aspect_ratio}`,
             `Duration: ${duration}s | FPS: ${fps}`,
             `Shots: ${count}`,
             "",
-            ...shots.flatMap(s => [s, ""])
+            ...shots.flatMap(shot => [shot, ""])
           ].join("\n")
         }]
       };
